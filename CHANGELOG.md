@@ -1,24 +1,28 @@
-## [2.3] - 2026-11-02
+## [2.3] - 2026-12-12
 
 ### ✨ Features
 
 **Desktop and gaming (xfce)**
 
-- Shopno Menu, a Windows 11 style start menu, replaces Whisker Menu (`e88d9cf8`)
-- Shopno Quick Settings, a Windows 11 style flyout for Wi-Fi, Bluetooth, volume, brightness, battery, Do not disturb and Night light, with its own tray, replaces the System Tray and PulseAudio plugins on the default panel (`0cbc4f0c`)
-- New default panel layout and a matching "ShopnoOS 2.3" panel profile; "ShopnoOS 2.0" stays for the standard System Tray (`0cbc4f0c`)
+- Shopno Menu 0.3.0, a Windows 11 style start menu, replaces Whisker Menu (`e88d9cf8`, `8aa0c3c4`)
+- Shopno Quick Settings 0.4.0, a Windows 11 style flyout for Wi-Fi, Bluetooth, volume, brightness, battery, Do not disturb and Night light, with its own tray, replaces the System Tray and PulseAudio plugins on the default panel (`0cbc4f0c`, `8aa0c3c4`)
+- Shopno Calendar, a panel clock with a calendar flyout, replaces Xfce's clock (`6ba340ac`)
+- New default panel layout and a matching "ShopnoOS 2.3.1" panel profile; "ShopnoOS 2.3" keeps Xfce's clock and "ShopnoOS 2.0" stays for the standard System Tray (`0cbc4f0c`, `6ba340ac`)
+- Shopno Desktop Look: the Padma, Krishnachura and Borsha GTK, xfwm4 and Kvantum themes, light and dark, with their wallpapers (`62bee42a`, `171a0c7a`)
+- Shopno Theme Tools: palette switcher, folder icon accent colors, solid or glass panels and menus, and the Bohurupi theme that follows the wallpaper's colors (`62bee42a`, `171a0c7a`)
 - Inter as the UI and window title font, and the Quintom Snow cursor theme (`be486e6c`)
-- Shopno Update Helper 0.1.1 replaces the yad Update Helper; it updates apt packages and Flatpak apps from one window (`319f1136`, `351b97b7`)
-- Default apps are set per file type, so images, PDFs and office documents open in the right app (`dcc8d901`)
+- Shopno Update Helper replaces the yad Update Helper; it updates apt packages and Flatpak apps from one window (`319f1136`, `62bee42a`, `e470180f`)
+- Default apps are set per file type, so images, PDFs, office documents and text files open in the right app (`dcc8d901`, `cea65efa`)
 - Regenerated applications menu (`db8f460b`)
 - sysinfo-viewer v2.1.0 (`0c7938e4`)
 
 **Gaming**
 
-- Installed systems log in to shopno-shell; the live session stays on Xfce for the installer (`0ae7c10b`)
-- The mode selector prototype is removed; shopno-shell replaces it (`05d4f2db`)
-- retropie-rom-manager v2.3.0 (`8b489a78`)
-- Skyscraper installed from a prebuilt .deb (`069d32e9`, `fc697869`)
+- Installed systems log in to shopno-shell 1.0.0~beta3, a gamepad-friendly home screen that switches between Desktop, Gaming and Smart TV modes without a logout; the live session stays on Xfce for the installer (`0ae7c10b`, `1bc2dafc`, `e470180f`)
+- shopno-shell replaces the mode selector prototype and the jadupc-welcome app (`05d4f2db`, `e470180f`)
+- Kodi is removed; shopno-shell plays local videos, music and pictures (`9872156e`)
+- retropie-rom-manager 2.5.0 (`8b489a78`, `e470180f`)
+- Skyscraper 3.21.1 for scraping ROM metadata (`069d32e9`, `e470180f`)
 
 **Core**
 
@@ -27,6 +31,7 @@
 
 **All editions**
 
+- Shopno packages install from the JaduPc interim APT repo (`deb.fasaikat.com`, suite `uday`) instead of download hooks (`4f987875`, `8aa0c3c4`, `e470180f`)
 - Edition-themed login greeting (motd), with themes for desktop and gaming (`f7b2362c`)
 - Installed systems get deb.debian.org sources with security, updates and backports instead of the build mirror (`1a4df25c`)
 - The debian-installer initrd and the medium label in .disk/info carry ShopnoOS branding (`fa4899a9`, `6ead6876`)
@@ -43,6 +48,7 @@
 ### 🔧 Build System
 
 - Edition skel overlays, merged after the flavor skel (`b9866f99`, `667e3a14`)
+- The JaduPc interim repo and its signing key live in base/config/archives; package lists replace the checksum-pinned install hooks for Shopno packages (`4f987875`, `8aa0c3c4`, `e470180f`)
 - *.hook.binary hooks are merged from all layers (`22cb155c`)
 - Serial console and CI boot-marker support for boot testing (`844061c8`, `e2e43953`, `b4d6914b`, `ed9f2ac6`)
 - Container build image: APT sources with the project repo, security pocket, Tier-B package denies, and a determinism check (`4541661a`, `5db4a9bf`, `46703f76`, `f3fc7a9f`)
@@ -60,7 +66,8 @@
 
 - ADR-001 to ADR-010, covering profile composition, the boot gate, local releases, ISO-only distribution, the container supply chain and the core installer
 - Project README, container guide, release-process and CI/CD docs updated to match the deployed pipeline
-- GitHub releases carry source only; ISOs are published on the JaduPC mirror (`c5f9d0fc`, `cd6002e6`)
+- GitHub releases carry source only; ISOs are published on the JaduPc mirror (`c5f9d0fc`, `cd6002e6`)
+- Xfce and gaming READMEs cover the interim repo packages, the 2.3.1 panel profile and the current directory layout (`20b60116`, `e470180f`)
 
 ---
 **Full diff:** [v2.2...v2.3](https://github.com/fa-saikat/shopno-os/compare/v2.2...v2.3)
