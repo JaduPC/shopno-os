@@ -12,9 +12,6 @@
       <property name="length" type="uint" value="100"/>
       <property name="length-adjust" type="bool" value="false"/>
       <property name="mode" type="uint" value="0"/>
-      <property name="position" type="string" value="p=8;x=683;y=752"/>
-      <property name="position-locked" type="bool" value="true"/>
-      <property name="size" type="uint" value="52"/>
       <property name="plugin-ids" type="array">
         <value type="int" value="1"/>
         <value type="int" value="2"/>
@@ -27,16 +24,31 @@
         <value type="int" value="9"/>
         <value type="int" value="10"/>
         <value type="int" value="11"/>
-        <value type="int" value="12"/>
+        <value type="int" value="15"/>
         <value type="int" value="13"/>
         <value type="int" value="14"/>
       </property>
+      <property name="position" type="string" value="p=8;x=683;y=752"/>
+      <property name="position-locked" type="bool" value="true"/>
+      <property name="size" type="uint" value="52"/>
     </property>
   </property>
   <property name="plugins" type="empty">
     <property name="plugin-1" type="string" value="shopno-menu">
-      <property name="pinned" type="string" value="google-chrome.desktop;thunar.desktop;xfce4-terminal.desktop;io.github.kolunmi.Bazaar.desktop"/>
       <property name="button-icon" type="string" value="shopno-menu"/>
+      <property name="pinned" type="string" value="google-chrome.desktop;thunar.desktop;xfce4-terminal.desktop;io.github.kolunmi.Bazaar.desktop"/>
+      <property name="recent" type="string" value=""/>
+    </property>
+    <property name="plugin-10" type="string" value="shopno-quicksettings"/>
+    <property name="plugin-11" type="string" value="separator">
+      <property name="style" type="uint" value="0"/>
+    </property>
+    <property name="plugin-13" type="string" value="separator">
+      <property name="style" type="uint" value="0"/>
+    </property>
+    <property name="plugin-14" type="string" value="showdesktop"/>
+    <property name="plugin-15" type="string" value="shopno-calendar">
+      <property name="layout" type="uint" value="1"/>
     </property>
     <property name="plugin-2" type="string" value="separator">
       <property name="style" type="uint" value="0"/>
@@ -71,20 +83,5 @@
       <property name="expand" type="bool" value="true"/>
       <property name="style" type="uint" value="0"/>
     </property>
-    <property name="plugin-10" type="string" value="shopno-quicksettings"/>
-    <property name="plugin-11" type="string" value="separator">
-      <property name="style" type="uint" value="0"/>
-    </property>
-    <property name="plugin-12" type="string" value="clock">
-      <property name="show-week-numbers" type="bool" value="false"/>
-      <property name="digital-date-font" type="string" value="Sans 8"/>
-      <property name="digital-time-format" type="string" value="%a %_d, %b %I:%M %p"/>
-      <property name="digital-layout" type="uint" value="3"/>
-      <property name="digital-time-font" type="string" value="Sans 11"/>
-    </property>
-    <property name="plugin-13" type="string" value="separator">
-      <property name="style" type="uint" value="0"/>
-    </property>
-    <property name="plugin-14" type="string" value="showdesktop"/>
   </property>
 </channel>
