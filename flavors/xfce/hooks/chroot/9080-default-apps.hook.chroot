@@ -27,11 +27,11 @@ PREFERRED=(
     thunar.desktop                      # folders
     gdebi.desktop                       # .deb, before xarchiver
     org.xfce.ristretto.desktop          # images, before evince, chrome, gimp
+    org.xfce.mousepad.desktop           # text/plain (subtypes fall back to it)
     org.gnome.Evince.desktop            # pdf, ps, djvu, comics, before onlyoffice
     onlyoffice-desktopeditors.desktop   # office documents, before xarchiver
     vlc.desktop                         # audio, video
     mpv.desktop
-    org.xfce.mousepad.desktop           # text/plain (subtypes fall back to it)
     google-chrome.desktop               # html, http(s)
     xarchiver.desktop                   # archives
     gimp.desktop                        # xcf, psd and other editing formats
