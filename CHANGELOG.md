@@ -21,7 +21,7 @@
 - Installed systems log in to shopno-shell 1.0.0~beta3, a gamepad-friendly home screen that switches between Desktop, Gaming and Smart TV modes without a logout; the live session stays on Xfce for the installer (`0ae7c10b`, `1bc2dafc`, `e470180f`)
 - shopno-shell replaces the mode selector prototype and the jadupc-welcome app (`05d4f2db`, `e470180f`)
 - Kodi is removed; shopno-shell plays local videos, music and pictures (`9872156e`)
-- retropie-rom-manager 2.5.0 (`8b489a78`, `e470180f`)
+- retropie-rom-manager 2.5.1 (`8b489a78`, `e470180f`)
 - Skyscraper 3.21.1 for scraping ROM metadata (`069d32e9`, `e470180f`)
 
 **Core**
