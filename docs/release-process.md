@@ -28,7 +28,7 @@ A release is a tagged, signed, published set of ISOs covering all supported prof
 Preparation → Version Bump → Build → Verify → Sign → Publish → Post-Release
 ```
 
-The `release.yml` CI workflow automates phases 3–6 when triggered by a git tag. This document covers the full process including the manual steps that precede and follow CI, and serves as the authoritative checklist when doing a release manually or when CI is unavailable.
+Phases 3–6 run locally, by hand, on a machine holding the GPG key and mirror access — no tag-triggered CI rebuild exists, deliberately: a rebuild would produce different bits than the ones Phase 4 verified, violating the promotion-not-rebuild rule (§1.5). CI's role ends at proof (`build-iso.yml` gates every PR on `dev`); the tag, created in §8.1 *after* building and verifying, marks the proven state and triggers nothing. A `release.yml` automating phases 3–6 is explicitly declined not deferred — the GitHub Release itself is one local command (`gh release create`, §8.4). This document is the authoritative checklist, not a fallback for missing automation.
 
 **Release scripts involved:**
 
@@ -179,7 +179,7 @@ DISTRO_VERSION="1.1"          ← bump this
 DISTRO_ID="shopno-os"
 DISTRO_ID_LIKE="debian"
 DISTRO_WEBSITE="https://shopno.jadupc.com"
-DISTRO_BUGTRACKER="https://github.com/JaduPC/shopno-os/issues"
+DISTRO_BUGTRACKER="https://github.com/fa-saikat/shopno-os/issues"
 ```
 
 **Version format rules** (enforced by `brand.sh` at build time):
@@ -277,11 +277,13 @@ ls /srv/release/staging/
 Expected for each profile:
 ```
 shopno-os-<VERSION>-<EDITION>-<FLAVOR>-<ARCH>-<BUILDDATE>.iso
-shopno-os-<VERSION>-<EDITION>-<FLAVOR>-<ARCH>-<BUILDDATE>.iso.sha256
-shopno-os-<VERSION>-<EDITION>-<FLAVOR>-<ARCH>-<BUILDDATE>.iso.sha512
+shopno-os-<VERSION>-<EDITION>-<FLAVOR>-<ARCH>-<BUILDDATE>.sha256
+shopno-os-<VERSION>-<EDITION>-<FLAVOR>-<ARCH>-<BUILDDATE>.sha512
 shopno-os-<VERSION>-<EDITION>-<FLAVOR>-<ARCH>-<BUILDDATE>.iso.gpg
 build-manifest.json
 ```
+
+Naming rule (matches `iso_checksum_filename` / `iso_signature_filename` in `scripts/lib/iso-name.sh`): checksum files follow the *stem* (no `.iso` infix), the signature follows the full ISO name. Never hand-construct these — derive them as the commands below do.
 
 If any artifact is missing, that profile's build did not complete successfully. Do not proceed.
 
@@ -291,8 +293,8 @@ If any artifact is missing, that profile's build did not complete successfully. 
 cd /srv/release/staging/
 for iso in *.iso; do
     echo "Verifying: ${iso}"
-    sha256sum -c "${iso}.sha256" && echo "  SHA256: OK" || echo "  SHA256: FAILED"
-    sha512sum -c "${iso}.sha512" && echo "  SHA512: OK" || echo "  SHA512: FAILED"
+    sha256sum -c "${iso%.iso}.sha256" && echo "  SHA256: OK" || echo "  SHA256: FAILED"
+    sha512sum -c "${iso%.iso}.sha512" && echo "  SHA512: OK" || echo "  SHA512: FAILED"
 done
 ```
 
@@ -328,7 +330,7 @@ umount /mnt/iso
 Confirm:
 - `NAME` matches `DISTRO_NAME` in `brand/identity/name.env`
 - `VERSION_ID` matches `DISTRO_VERSION`
-- `VERSION_CODENAME` matches `DISTRO_CODENAME` (lowercased)
+- `VERSION_CODENAME` matches `BASE_DISTRIBUTION` (lowercased) — deliberately the Debian suite (`trixie`), not `DISTRO_CODENAME`: external tools reading os-release expect a real suite name (see `base/hooks/chroot/0090-stamp-build-info.hook.chroot`)
 - `HOME_URL` and `BUG_REPORT_URL` are correct
 - `BUILD_ID` includes today's date
 
@@ -347,7 +349,7 @@ The smoke test verifies the ISO boots to a login prompt and that a defined set o
 ```bash
 for manifest in /srv/release/staging/build-manifest.json; do
     echo "=== ${manifest} ==="
-    jq '{profile, edition, flavor, hardware, version, build_date}' "${manifest}"
+    jq '{edition: .build.edition, flavor: .build.flavor, hardware: .build.hardware, version: .distro.version, date: .build.date}' "${manifest}"
 done
 ```
 
@@ -370,15 +372,25 @@ for iso in /srv/release/staging/*.iso; do
 done
 ```
 
-### Generate a combined SHA256SUMS file
+### Verify the rolling manifests
 
-Some users and mirrors expect a single `SHA256SUMS` file covering all ISOs in a release:
+`sign-iso.sh` maintains rolling `SHA256SUMS` / `SHA512SUMS` itself
+(remove-stale-entry plus append per ISO) — never hand-roll them with
+`sha256sum *.iso > SHA256SUMS`, which would silently drop ISOs missing
+from the glob. Just confirm they exist and cover every staged ISO:
 
 ```bash
 cd /srv/release/staging/
-sha256sum *.iso > SHA256SUMS
-gpg --detach-sign --armor SHA256SUMS
+for iso in *.iso; do
+    grep -q "  ${iso}$" SHA256SUMS && echo "  ${iso}: listed" || echo "  ${iso}: MISSING"
+done
 ```
+
+Do not create a detached-signed `SHA256SUMS.asc`: nothing publishes,
+uploads, or verifies it (`publish.sh` transfers the unsigned rolling
+files). If signed manifests are ever wanted, that's a design change to
+`sign-iso.sh` + `publish.sh` + mirror verification together — not a
+manual step.
 
 ---
 
@@ -393,7 +405,7 @@ git checkout main
 git merge dev
 ```
 
-The tag must be created after the version bump commit and before publishing. Tags trigger the `release.yml` CI workflow if CI is being used.
+The tag must be created after the version bump commit and before publishing. Tags trigger no builds by design (ADR-006 declined tag-triggered release automation — releases stay local). The only thing a `v*` tag push does is `mirror.yml` copying the tag to JaduPC/shopno-os, which §8.4 needs.
 
 ```bash
 git tag -a "v${DISTRO_VERSION}" -m "Release ${DISTRO_VERSION} (${DISTRO_CODENAME})"
@@ -404,21 +416,37 @@ Tag naming convention: `v` prefix + version number, e.g. `v1.1`, `v1.0.1`, `v202
 
 ### 8.2 Publish ISOs to the mirror
 
+Publishing needs mirror credentials in the environment (see
+`docs/secrets-management.md`): `OS_MIRROR_HOST`, `OS_MIRROR_USER`,
+`OS_MIRROR_PATH`. The script derives version, edition, arch, and the
+remote directory from the profile and brand identity — pass neither
+by hand:
+
 ```bash
-./scripts/release/publish.sh /srv/release/staging/ "${DISTRO_VERSION}"
+for profile in \
+    shopno-os-core \
+    shopno-os-desktop-xfce \
+    shopno-os-gaming-xfce
+do
+    echo "========================================="
+    echo "Publishing: ${profile}"
+    echo "========================================="
+    ./scripts/release/publish.sh "${profile}" --output-dir /srv/release/staging/
+done
 ```
 
-`publish.sh` uploads all ISOs, checksums, signatures, and manifests to the configured mirror. The target path on the mirror is:
+`publish.sh` uploads that profile's ISO, checksums, signature, and manifest to the configured mirror. The target path on the mirror is:
 
 ```
-releases/<DISTRO_VERSION>/
+releases/<DISTRO_VERSION>/<EDITION>/<ARCH>/
 ├── shopno-os-<VERSION>-<EDITION>-<FLAVOR>-<ARCH>-<BUILDDATE>.iso
-├── shopno-os-<VERSION>-<EDITION>-<FLAVOR>-<ARCH>-<BUILDDATE>.iso.sha256
-├── shopno-os-<VERSION>-<EDITION>-<FLAVOR>-<ARCH>-<BUILDDATE>.iso.sha512
+├── shopno-os-<VERSION>-<EDITION>-<FLAVOR>-<ARCH>-<BUILDDATE>.sha256
+├── shopno-os-<VERSION>-<EDITION>-<FLAVOR>-<ARCH>-<BUILDDATE>.sha512
 ├── shopno-os-<VERSION>-<EDITION>-<FLAVOR>-<ARCH>-<BUILDDATE>.iso.gpg
+├── build-manifest.json
 ├── SHA256SUMS
-├── SHA256SUMS.asc
-└── build-manifest.json
+├── SHA512SUMS
+└── <id>-<VERSION>-<EDITION>-<FLAVOR>-<ARCH>-latest.{iso,sha256,sha512,iso.gpg} (symlinks)
 ```
 
 Verify the upload completed and the files are accessible:
@@ -427,16 +455,68 @@ Verify the upload completed and the files are accessible:
 curl -I "https://mirror.shopno-oslinux.org/releases/${DISTRO_VERSION}/"
 ```
 
-### 8.3 Create a GitHub / Forgejo release
+### 8.3 Promote the container image (`:DISTRO_VERSION`, `:stable`)
 
-Create the release on the repository host:
+The pipeline publishes every `dev` push as `:edge` + short-SHA only. Release tags are promotion, never rebuild: verify the exact digest from the proven `dev` run, then retag that digest. Signatures bind to digests, so both retags stay valid with nothing re-signed.
+
+Take `DIGEST` from the merge-to-`dev` run's step summary ("Image digest: ...") — the run that built the release commit, not whatever `:edge` points at now:
+
+```bash
+IMAGE="ghcr.io/fa-saikat/shopno-os"
+DIGEST="<digest from the proven dev-push run summary>"
+DISTRO_VERSION="$(grep '^DISTRO_VERSION=' brand/identity/name.env | cut -d'"' -f2)"
+
+# Authenticate the exact bits first (public Rekor/Fulcio — no credentials needed):
+cosign verify "${IMAGE}@${DIGEST}" \
+  --certificate-identity-regexp "^https://github.com/fa-saikat/shopno-os/\.github/workflows/container-build\.yml@refs/heads/dev$" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+# Short-lived push auth only (ephemeral `gh` token — nothing long-lived,
+# per ADR-006 as narrowed; cosign never signs here, it only verifies):
+echo "$(gh auth token)" | skopeo login ghcr.io -u "$(gh api user --jq .login)" --password-stdin
+
+# Retag the verified digest — no build, no new bits, ever:
+skopeo copy "docker://${IMAGE}@${DIGEST}" "docker://${IMAGE}:${DISTRO_VERSION}"
+skopeo copy "docker://${IMAGE}@${DIGEST}" "docker://${IMAGE}:stable"
+```
+
+One-time setup (first release only): GHCR packages default to private — flip the `shopno-os` package to public under Package settings so third parties can pull and verify. Every later release inherits visibility.
+
+Rules that make this safe: promote only digests whose push run was fully green (push → sign → attest → verify); `:stable` moving under consumers is expected behavior, mirroring the mirror's `latest` symlinks; if verification fails, stop — do not retag around it.
+
+### 8.4 Create a GitHub / Forgejo release
+
+Publish the same release in both repos (local commands — no CI involved). GitHub releases carry **source code only**: GitHub attaches the `Source code (zip)` and `(tar.gz)` archives of the tag automatically. ISOs, checksums and signatures are never uploaded to GitHub; they live on the download mirror (§8.2), and the release notes link there.
+
+- **JaduPC/shopno-os**: the public release page. The website and README link here.
+- **fa-saikat/shopno-os**: the development repo, next to the issues and PRs that went into the release.
+
+First confirm the tag has reached the mirror (`mirror.yml` copies it within a minute of §8.1's push):
+
+```bash
+git ls-remote --tags https://github.com/JaduPC/shopno-os.git "v${DISTRO_VERSION}"
+```
+
+`--verify-tag` makes `gh` refuse rather than invent an unsigned tag on the default branch if the tag isn't there:
+
+```bash
+for repo in JaduPC/shopno-os fa-saikat/shopno-os; do
+    gh release create "v${DISTRO_VERSION}" \
+        --repo "${repo}" \
+        --verify-tag \
+        --title "ShopnoOS ${DISTRO_VERSION} (${DISTRO_CODENAME})" \
+        --notes-file CHANGELOG.md
+done
+```
+
+Later edits to the notes go to both repos.
 
 - Tag: `v${DISTRO_VERSION}`
 - Title: `ShopnoOS ${DISTRO_VERSION} (${DISTRO_CODENAME})`
-- Body: paste the relevant section from `CHANGELOG.md`
-- Attach: all `.iso`, `.sha256`, `.sha512`, `.gpg`, and `SHA256SUMS` files
+- Body: the relevant section from `CHANGELOG.md`, plus a link to the ISO downloads on the mirror
+- Assets: none uploaded; GitHub's own source zip/tar.gz only
 
-### 8.4 Update the website download page
+### 8.5 Update the website download page
 
 Update `DISTRO_RELEASE_URL` references on the website to point to the new release. Confirm direct download links resolve correctly for each ISO before announcing.
 
@@ -566,6 +646,7 @@ Copy this section to a tracking issue or document for each release.
 - [ ] Git tag `v${DISTRO_VERSION}` created and pushed
 - [ ] ISOs published to mirror via `publish.sh`
 - [ ] Mirror upload verified accessible via curl
+- [ ] Container digest verified and retagged (`:DISTRO_VERSION`, `:stable` — §8.3, GHCR public from first release)
 - [ ] GitHub/Forgejo release created with changelog and artifacts
 - [ ] Website download page updated
 - [ ] Download links tested directly

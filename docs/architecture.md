@@ -94,8 +94,9 @@ shopno-os/
 ├── .github/                        # CI/CD - GitHub Actions / Forgejo workflows
 │   ├── workflows/
 │   │   ├── build-iso.yml
-│   │   ├── lint-packages.yml
-│   │   └── release.yml
+│   │   ├── container-build.yml
+│   │   └── lint-packages.yml
+│   │   # (no release.yml — tag-triggered rebuilds declined, ADR-006)
 │   └── ISSUE_TEMPLATE/
 │
 ├── build/                          # Live-build working directories and output ISOs
@@ -284,7 +285,7 @@ base/
 │   └── includes.chroot/  	← files overlaid verbatim into the chroot
 ├── hooks/
 │   ├── chroot/         	← numbered .hook.chroot files, run inside the chroot
-│   └── binary/         	← run after chroot is squashed, against the binary image
+│   └── binary/         	← numbered .hook.binary files, run on the host in binary/ (after lb installer)
 └── preseed/            	← debconf preseed answers
 ```
 
@@ -328,12 +329,14 @@ editions/<name>/
 ├── config/
 │   └── includes.chroot/
 │       └── etc/shopno-os/edition           ← single-line file containing the edition name
+├── skel/                                   ← optional capability dotfiles, overlaid onto /etc/skel (additive only; flavor skel merges after, brand skel last)
+│   └── .config/
 └── hooks/
     └── chroot/
         └── <NNNN>-<purpose>.hook.chroot
 ```
 
-The file `etc/shopno-os/edition` is deployed into the live system so that scripts and tools can identify the running edition at runtime without parsing `/etc/os-release`.
+The file `etc/shopno-os/edition` is deployed into the live system so that scripts and tools can identify the running edition at runtime without parsing `/etc/os-release`. Capability dotfiles (per-user defaults for edition packages such as gamepad mapper profiles) belong in `editions/<n>/skel/` beside their package lists, never in the shared flavor `skel/`.
 
 ---
 
@@ -356,7 +359,7 @@ The experience layer. A flavor defines what the OS *looks and feels like* - the 
 - The display manager for that DE (`gdm3`, `sddm`, `lightdm`)
 - DE-specific application replacements (Dolphin instead of Nautilus in KDE)
 - gschema overrides, dconf defaults, Plasma configuration
-- Per-user skeleton files in `skel/` - copied to `/etc/skel` at build time
+- Per-user skeleton files in `skel/` - generic DE defaults only, copied to `/etc/skel` at build time (capability dotfiles belong in `editions/<n>/skel/`)
 
 **What does NOT belong in a flavor:**
 
@@ -523,10 +526,13 @@ When `build.sh` is invoked with a profile name, `prepare-lb-config.sh` assembles
    flavors/gnome/config/includes.chroot/   (flavor layer - can override edition)
    (hardware/generic has no includes)
 
-7. Merge hooks in order:
+7. Merge hooks in order (chroot hooks, then binary hooks, each base → hardware):
    base/hooks/chroot/*
    editions/desktop/hooks/chroot/*
    flavors/gnome/hooks/chroot/*
+   base/hooks/binary/*      (e.g. 0010-brand-installer: rebrands the d-i initrd
+                             and restores apt sources after a d-i install;
+                             0020-brand-disk-info: rebrands .disk/info)
 
 8. Copy bootloader config from editions/desktop/config/bootloaders/
 
@@ -536,6 +542,8 @@ When `build.sh` is invoked with a profile name, `prepare-lb-config.sh` assembles
 ```
 
 Package lists are symlinked rather than copied so that editing a source file is immediately reflected in the assembled config without needing to re-run preparation.
+
+Skel directories merge in order `editions/<e>/skel/`, then `flavors/<f>/skel/`, then `brand/skel-branding/`, all into `config/includes.chroot/etc/skel`, so edition capability dotfiles and generic DE defaults compose additively and brand-global defaults apply to every ISO.
 
 ---
 
@@ -643,6 +651,8 @@ When multiple layers provide a file at the same path inside `includes.chroot/`, 
 | 4 (highest) | `hardware/<n>/config/includes.chroot/` | All previous layers |
 
 Hooks follow the same order. All base hooks run before all edition hooks, which run before all flavor hooks, which run before all hardware hooks. Within each layer, hooks run in ascending numeric order (`0010-` before `0020-` before `0090-`).
+
+Skel overlays follow the same layering. `editions/<n>/skel/` merges before `flavors/<n>/skel/`, and `brand/skel-branding/` merges last, so on the same `etc/skel` path the later layer wins (brand over flavor over edition) and edition skel stays additive-only for disjoint capability paths while must-win edition tweaks remain in hooks.
 
 This means a hardware hook can undo or override anything set by a base, edition, or flavor hook. This is intentional - hardware-specific setup often requires overriding generic defaults.
 
@@ -771,12 +781,13 @@ Three workflows in `.github/workflows/`:
 | Workflow | Trigger | Does |
 |----------|---------|------|
 | `lint-packages.yml` | Every push, every PR | Runs all `tests/lint/` scripts; fails fast on any violation |
-| `build-iso.yml` | Push to `main`, manual dispatch | Builds one or more profiles; runs smoke tests against `vm` hardware target |
-| `release.yml` | Git tag `v*` | Full build of all release profiles, signs ISOs, publishes to mirror |
+| `build-iso.yml` | PRs targeting `dev`, manual dispatch | Matrix build (`core` + `desktop-xfce`, independent verdicts) with package gate blocking and boot gate metric-first; see `docs/ci-cd.md` |
+| `container-build.yml` | PRs targeting `dev` (paths-scoped), push to `dev`, manual dispatch | OCI image build + smoke + SBOM/scan; GHCR push on merge only; see `docs/ci-cd.md` §2.3 |
+| `release.yml` | — (deliberately not built) | Tag-triggered release automation declined, not deferred: phases run locally per `docs/release-process.md`, CI's role ends at proof |
 
-`build-iso.yml` triggers on push to `main` and manual dispatch only, day-to-day commits on `dev` do not trigger a build. This is deliberate: `dev` is where lint/fix/chore commits land continuously, and most of them can't be proven or disproven by a full ISO rebuild. A build only runs when a change is deliberately promoted to `main` (release prep) or explicitly requested via `workflow_dispatch` while iterating on the pipeline itself. A nightly scheduled build against `dev` is a planned future addition, not yet wired in - see `docs/release-process.md` §1.5 for how this interacts with the release branch flow.
+`build-iso.yml` gates pull requests targeting `dev` — a build proves the PR before it lands. Pushes to `main` intentionally do not rebuild (proven bits are promoted, not re-proven — see `docs/release-process.md` §1.5). Manual dispatch builds any single profile, including `gaming-xfce`, which never runs unasked.
 
-Build artifacts from `build-iso.yml` are uploaded as workflow artifacts and retained for 7 days. Release artifacts from `release.yml` are published to the release server via `scripts/release/publish.sh`.
+Build artifacts from `build-iso.yml` are uploaded as workflow artifacts and retained for 7 days. Release artifacts reach the mirror via `scripts/release/publish.sh`, run locally as part of the manual release checklist.
 
 See `docs/ci-cd.md` for the full workflow documentation.
 
@@ -807,6 +818,7 @@ These patterns have caused real problems and are explicitly prevented by the str
 | Constructing ISO names inline | Different scripts produce different names; artifacts become untrackable | All code uses `iso_name()` from `iso-name.sh`; no other construction is permitted |
 | Running `lb build` directly | Skips lint, brand loading, package injection, signing | `build.sh` is the only entry point; CI enforces this |
 | Writing `/etc/os-release` in `includes.chroot/` | Gets overwritten by the stamp hook; creates confusing stale state | Hook generates it at build time; `check-no-hardcoded-names.sh` catches manual copies |
+| Writing `/etc/apt/sources.list` in `includes.chroot/` | live-build rewrites it from the profile's binary mirrors after the chroot stage, so the file never ships (the xfce flavor's copy never did); d-i's `apt-setup` rewrites it again on install | Set `LB_PARENT_MIRROR_BINARY*`, `LB_APT_ARCHIVE_AREAS`, `LB_SECURITY`, `LB_UPDATES`, `LB_BACKPORTS` in `profile.env`; `0010-brand-installer` restores the live file after a d-i install |
 | GPU drivers in `base/` | Installs incompatible drivers on every system; unrecoverable without rebuild | Hardware layer separation enforced by directory structure and lint |
 
 ---
