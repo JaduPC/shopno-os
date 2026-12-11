@@ -61,7 +61,7 @@ DISTRO_VERSION="1.0"
 DISTRO_ID="shopno"
 DISTRO_ID_LIKE="debian"
 DISTRO_WEBSITE="https://shopno.jadupc.com"
-DISTRO_BUGTRACKER="https://github.com/JaduPC/shopno-os/issues"
+DISTRO_BUGTRACKER="https://github.com/fa-saikat/shopno-os/issues"
 ```
 
 | Variable | Purpose | Constraints |
@@ -112,7 +112,7 @@ URL_TELEGRAM=""
 
 # Development
 URL_SOURCE="https://github.com/JaduPC/shopno-os"
-URL_BUGTRACKER="https://github.com/JaduPC/shopno-os/issues"
+URL_BUGTRACKER="https://github.com/fa-saikat/shopno-os/issues"
 URL_CI=""
 
 # Mirrors
@@ -223,7 +223,7 @@ The `logo.png` used by Plymouth should be:
 
 Files in `brand/skel-branding/` are overlaid onto `/etc/skel` for **all editions** during the build. Use this for global defaults that apply regardless of DE — for example, default file manager bookmarks or a shared GTK bookmark list.
 
-DE-specific skel files (dconf databases, plasma config) belong in `flavors/<n>/skel/`, not here.
+DE-specific skel files (dconf databases, plasma config) belong in `flavors/<n>/skel/`, not here. Edition capability dotfiles (per-user defaults for edition packages) belong in `editions/<n>/skel/`, not here. Merge order is edition skel, then flavor skel, then `brand/skel-branding/` last.
 
 ---
 

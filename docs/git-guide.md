@@ -88,7 +88,7 @@ flavor(xfce): install ttf-bijoy via wget hook
 
 Upstream does not publish to any Debian repo. Installing via dpkg -i
 from a direct download until we package and host it ourselves.
-Tracked in: https://github.com/JaduPC/shopno-os/issues/2
+Tracked in: https://github.com/fa-saikat/shopno-os/issues/2
 ```
 
 ---
@@ -129,7 +129,7 @@ The `.gitignore` handles most of this automatically, but know the rules:
 | What | Why |
 |---|---|
 | `build/` directory | Live-build artifacts - gigabytes of generated files |
-| `*.iso` files | Binary artifacts - use GitHub Releases for these |
+| `*.iso` files | Binary artifacts - published to the download mirror (`release-process.md` §8.2), never to GitHub |
 | `*.deb` files | Binaries - use wget hooks or APT repo instead |
 | `*.key`, `*.pem`, `*.asc` | Signing keys - never, under any circumstances |
 | `build.log` | Generated at build time |

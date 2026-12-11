@@ -52,6 +52,8 @@ editions/gaming/
 │       └── etc/
 │           └── shopno-os/
 │               └── edition             ← write your edition name here
+├── skel/                               ← optional capability dotfiles (e.g. .config/antimicrox/), merged into /etc/skel before flavor skel; keep paths disjoint from flavor skel
+│   └── .config/
 └── hooks/
     └── chroot/
 ```
@@ -105,6 +107,8 @@ This allows the live system to identify its edition at runtime.
 ### Step 5 - Add Hooks (if needed)
 
 Hooks go in `editions/<n>/hooks/chroot/` and are numbered to control execution order. Files must end in `.hook.chroot`.
+
+Hooks that must change the ISO tree rather than the rootfs (for example the debian-installer initrd, which `lb installer` adds after the chroot stage) go in `editions/<n>/hooks/binary/` and end in `.hook.binary`. They run on the build host with `binary/` as the working directory.
 
 ```
 0010-gaming-services.hook.chroot    # runs early

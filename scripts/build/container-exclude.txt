@@ -1,0 +1,146 @@
+# =============================================================================
+# scripts/build/container-exclude.txt
+# ShopnoOS - Container Package Exclusion Patterns
+#
+# These shell-glob patterns are SUBTRACTED from the base+core package
+# lists when assembling the OCI image (see build-container.sh). One
+# pattern per line; '#' starts a comment; blank lines ignored.
+#
+# WHY SUBTRACTIVE, NOT A SEPARATE LIST:
+#   The Golden Rule ("a package lives in exactly one place") still holds:
+#   no package is DECLARED here, only excluded. base/* and editions/core/*
+#   stay the single source of truth; this file is a projection of that
+#   source onto a different artifact type (container rootfs has no kernel,
+#   no bootloader, no firmware, no live-boot runtime). New base packages
+#   flow into the container by default - the failure mode is inclusion
+#   (visible in the SBOM, caught by the package gate), never silent drift
+#   between two competing lists.
+#
+# COMPLETENESS: this list is necessarily incomplete-by-construction - it
+# only catches what someone thought to name. Backing it is a backstop
+# check in build-container.sh that re-validates FINAL against these same
+# patterns and fails loud on any hit. Stated precisely: that check guards
+# drift INSIDE the subtraction loop (a refactor with different matching
+# semantics), never pattern coverage - a package nobody wrote a pattern
+# for passes it silently. Coverage itself is audited by reviewing FINAL
+# counts and, eventually, an artifact-absence check on the built image
+# (tracked follow-up).
+# =============================================================================
+
+# Kernel and initramfs (container shares the host kernel; also covers
+# linux-headers-*, linux-image-*, linux-modules-*)
+linux-*
+
+# Kernel-module build tooling (no kernel present to build modules against)
+dkms
+module-assistant
+
+# Bootloaders (no boot happens inside a container)
+grub*
+shim*
+efibootmgr
+syslinux*
+isolinux
+memtest*
+
+# EFI / Secure Boot tooling (no boot chain, no NVRAM, in a container)
+mokutil
+os-prober
+libefiboot1
+libefivar1
+mtools
+
+# Hardware firmware blobs (no hardware visible inside a container).
+# Note: firmware-* only matches leading names; trailing-firmware
+# packages need exact entries (found by auditing FINAL, not by guessing).
+firmware-*
+atmel-firmware
+bluez*
+
+# Wireless / Bluetooth / GPU hardware stacks (no such hardware in a container)
+intel-media-va-driver
+iw
+bluetooth
+
+# Encrypted-disk tooling (no block devices to unlock in a container)
+cryptsetup
+cryptsetup-initramfs
+
+# Live-session runtime (meaningless outside a live ISO boot; previously
+# proven harmful when leaked into the wrong context)
+live-boot*
+live-config*
+live-tools
+
+# Installer / graphical-session packages that slipped the layers
+calamares*
+plymouth*
+
+# Tier-B daemons and privileged-hardware tooling (Q3: deny by rule).
+# A container shares the host kernel and runs no init supervision, no
+# block devices, no physical network to scan - so sshd/cron/syslog have
+# nothing to supervise them, LVM/RAID have no disks, and scanners have no
+# hardware. All verified declared in base/core lists (Q3 review); ufw was
+# already absent, so no pattern needed. Exact names, not globs: nothing
+# else may match these.
+openssh-server
+openvpn
+openvpn-systemd-resolved
+nmap
+tcpdump
+lvm2
+mdadm
+cron
+rsyslog
+# Tier-B second pass (review): block-device and inspection tooling of the
+# same class - partition editing, disk health, FUSE mounts, filesystem
+# repair, live-system inspection. A shipped filesystem has no block
+# devices to edit and no running kernel to inspect; the file-scan
+# remainder duplicates the SBOM/grype coverage CI already does better.
+# Deliberate boundary, stated so it never reads as oversight: clients
+# stay (openconnect is a protocol client with no listener), servers and
+# hardware tooling go. e2fsprogs is excludable (Priority: important, not
+# minbase-required - verified, not assumed).
+parted
+smartmontools
+exfat-fuse
+e2fsprogs
+chkrootkit
+lynis
+# Hardware-management cluster (same rule): udisks2 hard-Depends parted
+# and hw-probe hard-Depends smartmontools (verified), so denying the
+# tools without their pullers merely re-adds them via resolution while
+# the gate reds on presence. inxi/dosfstools/ntfs-3g go with the same
+# reasoning (inspection and removable-media filesystem tooling).
+udisks2
+hw-probe
+inxi
+dosfstools
+ntfs-3g
+# Chain roots (same rule, found by tracing): gvfs-backends drags
+# gvfs-daemons -> udisks2 -> parted, and testdisk drags ntfs-3g
+# (both hard Depends, verified in archive metadata - recommends are
+# off in mmdebstrap, so only hard chains matter). Deny the roots and
+# the subtrees collapse; nothing retained depends on either. Denying a
+# tool without its chain merely re-resolves while the gate reds - trace
+# with: apt-cache depends --recurse --no-recommends <lists> | grep -B8.
+gvfs-backends
+testdisk
+# Chain root round 2: gvfs-fuse (declared) drags gvfs-daemons ->
+# udisks2 -> parted past the gvfs-backends denial. Same mount-plumbing
+# class, same verdict.
+gvfs-fuse
+# Hardware daemons and monitors (same rule, declaration sweep):
+# modemmanager/upower are hardware daemons with no hardware; iftop/nethogs/
+# nload are network monitors of the denied nmap/tcpdump class; exfatprogs
+# is removable-media filesystem tooling of the denied exfat-fuse class.
+# (bluetooth, bluez*, mtools were already covered above - not repeated.)
+# Deliberate keeps (diagnostic clients and shared libs, not daemons):
+# mtr, traceroute, whois, dnsutils, ncdu, cifs-utils, samba-common-bin,
+# fuse3, curl, wget.
+modemmanager
+upower
+iftop
+nethogs
+nload
+exfatprogs
