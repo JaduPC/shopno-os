@@ -1,7 +1,7 @@
 # Phase 4 Remediation — Step-by-Step Execution Plan
 
 > Source of truth: `docs/temporary/phase-4-implementation-limitation.md`
-> (committed at `812df389`, NOT untracked — verified Sep 28).
+> (committed at `cfdc3390`, NOT untracked — verified Sep 28).
 > Sequence agreed: A1 → A3+A4+A5+A7 as one unit → B1+B2+B3 →
 > F1+F2 → C1+C2+D-1 → B4–B7, E, G.
 > Workflow: start one step → implement → validate → mark done below →

@@ -28,70 +28,70 @@
 
 **Desktop and gaming (xfce)**
 
-- Shopno Menu 0.3.0, a Windows 11 style start menu, replaces Whisker Menu (`e88d9cf8`, `8aa0c3c4`)
-- Shopno Quick Settings 0.4.0, a Windows 11 style flyout for Wi-Fi, Bluetooth, volume, brightness, battery, Do not disturb and Night light, with its own tray, replaces the System Tray and PulseAudio plugins on the default panel (`0cbc4f0c`, `8aa0c3c4`)
-- Shopno Calendar, a panel clock with a calendar flyout, replaces Xfce's clock (`6ba340ac`)
-- New default panel layout and a matching "ShopnoOS 2.3.1" panel profile; "ShopnoOS 2.3" keeps Xfce's clock and "ShopnoOS 2.0" stays for the standard System Tray (`0cbc4f0c`, `6ba340ac`)
-- Shopno Desktop Look: the Padma, Krishnachura and Borsha GTK, xfwm4 and Kvantum themes, light and dark, with their wallpapers (`62bee42a`, `171a0c7a`)
-- Shopno Theme Tools: palette switcher, folder icon accent colors, solid or glass panels and menus, and the Bohurupi theme that follows the wallpaper's colors (`62bee42a`, `171a0c7a`)
-- Inter as the UI and window title font, and the Quintom Snow cursor theme (`be486e6c`)
-- Shopno Update Helper replaces the yad Update Helper; it updates apt packages and Flatpak apps from one window (`319f1136`, `62bee42a`, `e470180f`)
-- Default apps are set per file type, so images, PDFs, office documents and text files open in the right app (`dcc8d901`, `cea65efa`)
-- Regenerated applications menu (`db8f460b`)
-- sysinfo-viewer v2.1.0 (`0c7938e4`)
+- Shopno Menu 0.3.0, a Windows 11 style start menu, replaces Whisker Menu (`c77d6f3e`, `40e2787d`)
+- Shopno Quick Settings 0.4.0, a Windows 11 style flyout for Wi-Fi, Bluetooth, volume, brightness, battery, Do not disturb and Night light, with its own tray, replaces the System Tray and PulseAudio plugins on the default panel (`b6d6a521`, `40e2787d`)
+- Shopno Calendar, a panel clock with a calendar flyout, replaces Xfce's clock (`f81351ad`)
+- New default panel layout and a matching "ShopnoOS 2.3.1" panel profile; "ShopnoOS 2.3" keeps Xfce's clock and "ShopnoOS 2.0" stays for the standard System Tray (`b6d6a521`, `f81351ad`)
+- Shopno Desktop Look: the Padma, Krishnachura and Borsha GTK, xfwm4 and Kvantum themes, light and dark, with their wallpapers (`e49403c7`, `75c15b3f`)
+- Shopno Theme Tools: palette switcher, folder icon accent colors, solid or glass panels and menus, and the Bohurupi theme that follows the wallpaper's colors (`e49403c7`, `75c15b3f`)
+- Inter as the UI and window title font, and the Quintom Snow cursor theme (`ecf4dbf0`)
+- Shopno Update Helper replaces the yad Update Helper; it updates apt packages and Flatpak apps from one window (`330dbe04`, `e49403c7`, `736717bb`)
+- Default apps are set per file type, so images, PDFs, office documents and text files open in the right app (`ee08edb2`, `09daa014`)
+- Regenerated applications menu (`f19128f5`)
+- sysinfo-viewer v2.1.0 (`eaf237d5`)
 
 **Gaming**
 
-- Installed systems log in to shopno-shell 1.0.0~beta3, a gamepad-friendly home screen that switches between Desktop, Gaming and Smart TV modes without a logout; the live session stays on Xfce for the installer (`0ae7c10b`, `1bc2dafc`, `e470180f`)
-- shopno-shell replaces the mode selector prototype and the jadupc-welcome app (`05d4f2db`, `e470180f`)
-- Kodi is removed; shopno-shell plays local videos, music and pictures (`9872156e`)
-- retropie-rom-manager 2.5.1 (`8b489a78`, `e470180f`)
-- Skyscraper 3.21.1 for scraping ROM metadata (`069d32e9`, `e470180f`)
+- Installed systems log in to shopno-shell 1.0.0~beta3, a gamepad-friendly home screen that switches between Desktop, Gaming and Smart TV modes without a logout; the live session stays on Xfce for the installer (`95a81719`, `6eeb088c`, `736717bb`)
+- shopno-shell replaces the mode selector prototype and the jadupc-welcome app (`91a11e91`, `736717bb`)
+- Kodi is removed; shopno-shell plays local videos, music and pictures (`7225fc2d`)
+- retropie-rom-manager 2.5.1 (`ea74c2ff`, `736717bb`)
+- Skyscraper 3.21.1 for scraping ROM metadata (`f96caee4`, `736717bb`)
 
 **Core**
 
-- Installs with the text debian-installer in live mode instead of Calamares (ADR-010) (`3cb5572a`)
-- Core-specific GRUB menu (`032a95b6`)
+- Installs with the text debian-installer in live mode instead of Calamares (ADR-010) (`ed9f5eaf`)
+- Core-specific GRUB menu (`6415ff55`)
 
 **All editions**
 
-- Shopno packages install from the JaduPc interim APT repo (`deb.fasaikat.com`, suite `uday`) instead of download hooks (`4f987875`, `8aa0c3c4`, `e470180f`)
-- Edition-themed login greeting (motd), with themes for desktop and gaming (`f7b2362c`)
-- Installed systems get deb.debian.org sources with security, updates and backports instead of the build mirror (`1a4df25c`)
-- The debian-installer initrd and the medium label in .disk/info carry ShopnoOS branding (`fa4899a9`, `6ead6876`)
+- Shopno packages install from the JaduPc interim APT repo (`deb.fasaikat.com`, suite `uday`) instead of download hooks (`6f0bb2cd`, `40e2787d`, `736717bb`)
+- Edition-themed login greeting (motd), with themes for desktop and gaming (`b0d292e3`)
+- Installed systems get deb.debian.org sources with security, updates and backports instead of the build mirror (`7737f623`)
+- The debian-installer initrd and the medium label in .disk/info carry ShopnoOS branding (`d6d04848`, `0089426f`)
 
 ### 🐛 Bug Fixes
 
-- Installs done with debian-installer keep the live image's apt sources instead of a cdrom-only sources.list (`68865eb1`)
-- DNS: the build uses the host's resolver, and installed systems let systemd-resolved manage DNS with fallback servers (`eb71a734`)
-- /etc/os-release is a symlink again (`669ad6cd`)
-- Bug tracker URLs point at fa-saikat/shopno-os issues (`ec61ed39`)
-- RetroArch config dirs are no longer broken submodules (`a8b26ec5`)
-- The vendored isolinux.bin is dropped (`59626e73`)
+- Installs done with debian-installer keep the live image's apt sources instead of a cdrom-only sources.list (`699a1d21`)
+- DNS: the build uses the host's resolver, and installed systems let systemd-resolved manage DNS with fallback servers (`83c0c7fc`)
+- /etc/os-release is a symlink again (`5f4f2329`)
+- Bug tracker URLs point at fa-saikat/shopno-os issues (`e9b7adbf`)
+- RetroArch config dirs are no longer broken submodules (`ce3bc4b5`)
+- The vendored isolinux.bin is dropped (`c32626ab`)
 
 ### 🔧 Build System
 
-- Edition skel overlays, merged after the flavor skel (`b9866f99`, `667e3a14`)
-- The JaduPc interim repo and its signing key live in base/config/archives; package lists replace the checksum-pinned install hooks for Shopno packages (`4f987875`, `8aa0c3c4`, `e470180f`)
-- *.hook.binary hooks are merged from all layers (`22cb155c`)
-- Serial console and CI boot-marker support for boot testing (`844061c8`, `e2e43953`, `b4d6914b`, `ed9f2ac6`)
-- Container build image: APT sources with the project repo, security pocket, Tier-B package denies, and a determinism check (`4541661a`, `5db4a9bf`, `46703f76`, `f3fc7a9f`)
-- clean.sh checks privileges and verifies removal (`8c5bda11`)
-- Interactive environment setup script for a fresh build machine (`b8fbe718`)
+- Edition skel overlays, merged after the flavor skel (`bd4cab47`, `3e620903`)
+- The JaduPc interim repo and its signing key live in base/config/archives; package lists replace the checksum-pinned install hooks for Shopno packages (`6f0bb2cd`, `40e2787d`, `736717bb`)
+- *.hook.binary hooks are merged from all layers (`12b6d66c`)
+- Serial console and CI boot-marker support for boot testing (`54bc9f5f`, `c0c15be9`, `fb209ddb`, `3ec4fcbb`)
+- Container build image: APT sources with the project repo, security pocket, Tier-B package denies, and a determinism check (`892e88a4`, `6d64da98`, `c7401ae0`, `27984764`)
+- clean.sh checks privileges and verifies removal (`f92ce7f1`)
+- Interactive environment setup script for a fresh build machine (`2e5dd74a`)
 
 ### 🤖 CI/CD
 
-- ISO builds run on a self-hosted runner, with a core and desktop matrix and a blocking QEMU boot gate (`f400e015`, `e2a707aa`, `30d37500`)
-- Container build, smoke test, SBOM, vulnerability scan, keyless signing and SLSA attestation (`dfb89e37`, `a6ed0be7`, `39f0ae21`)
-- Third-party actions pinned by commit SHA (`ad826e59`)
-- main, dev and v* tags are mirrored to JaduPC/shopno-os; lint, ISO and container jobs run only in fa-saikat/shopno-os (`5a96af85`, `8ad42dd2`, `4e84c89a`)
+- ISO builds run on a self-hosted runner, with a core and desktop matrix and a blocking QEMU boot gate (`83e68f31`, `c1e46b4b`, `2ebcc02c`)
+- Container build, smoke test, SBOM, vulnerability scan, keyless signing and SLSA attestation (`cce09ebc`, `6c9f6966`, `6a5d15a4`)
+- Third-party actions pinned by commit SHA (`a5553c11`)
+- main, dev and v* tags are mirrored to JaduPC/shopno-os; lint, ISO and container jobs run only in fa-saikat/shopno-os (`6fbcfe37`, `a6367c25`, `1c2c110b`)
 
 ### 📖 Documentation
 
 - ADR-001 to ADR-010, covering profile composition, the boot gate, local releases, ISO-only distribution, the container supply chain and the core installer
 - Project README, container guide, release-process and CI/CD docs updated to match the deployed pipeline
-- GitHub releases carry source only; ISOs are published on the JaduPc mirror (`c5f9d0fc`, `cd6002e6`)
-- Xfce and gaming READMEs cover the interim repo packages, the 2.3.1 panel profile and the current directory layout (`20b60116`, `e470180f`)
+- GitHub releases carry source only; ISOs are published on the JaduPc mirror (`ea9e499c`, `ec4e51fb`)
+- Xfce and gaming READMEs cover the interim repo packages, the 2.3.1 panel profile and the current directory layout (`63f312af`, `736717bb`)
 
 ---
 **Full diff:** [v2.2...v2.3](https://github.com/fa-saikat/shopno-os/compare/v2.2...v2.3)
@@ -100,48 +100,48 @@
 
 ### ✨ Features
 
-- add gaming in VALID_EDITIONS array (`61283adf`)
+- add gaming in VALID_EDITIONS array (`b7b1f93c`)
 
 ### 🐛 Bug Fixes
 
-- duplicate package name (`35fc0744`)
-- check duplicate packages edition and flavor wise (`3de151a9`)
-- sync branding-guide.md with URL_* convention in urls.env (`e70e2af9`)
-- changelog-gen minor fix (`0ea51ac5`)
-- remove profile build dir after clean (`714286c6`)
-- grub background (`524df7ad`)
-- grub background source location (`4847bc8b`)
-- grub assests path (`288db5fb`)
-- google chrome multiple sources files (`7a0e25e1`)
-- post dpkg hook locking apt for too long (`bde6ad7e`)
-- iso signing (`02303270`)
-- Grub conflict while building iso (`051ea7e0`)
+- duplicate package name (`f323d03c`)
+- check duplicate packages edition and flavor wise (`3fe26bb4`)
+- sync branding-guide.md with URL_* convention in urls.env (`618b0706`)
+- changelog-gen minor fix (`bd360872`)
+- remove profile build dir after clean (`2fb7f393`)
+- grub background (`025a31fc`)
+- grub background source location (`660a2cc4`)
+- grub assests path (`f330de76`)
+- google chrome multiple sources files (`2e2ae500`)
+- post dpkg hook locking apt for too long (`e711086e`)
+- iso signing (`ea7267b9`)
+- Grub conflict while building iso (`63b7f2fd`)
 - Unbound variable (`a899cfa4`)
 
 ### 📖 Documentation
 
-- release process section 4.2 sanity check (`f6783a59`)
-- new naming law (`d36ddf31`)
-- add stubs for secret env files (`f30aa674`)
-- add secret management (`33d7acee`)
-- Add git-guide (`d26301f3`)
+- release process section 4.2 sanity check (`176d37a4`)
+- new naming law (`373e9c87`)
+- add stubs for secret env files (`342dd1bf`)
+- add secret management (`a5a963c2`)
+- Add git-guide (`96d6a3f3`)
 - add CHANGELOG.md [v2.0] (`0caa0fa9`)
 - initial commit (`3a3cf4c8`)
 
 ### 🔧 Build System
 
-- add and source secret.sh in build pipeline (`f46a3038`)
+- add and source secret.sh in build pipeline (`1743a74c`)
 
 ### 🧹 Maintenance
 
-- improve setting keybinding mechanism (`3f9b8af5`)
-- remove em dash (`b65483a1`)
-- clean up welcome app source (`62abb1f7`)
-- excluded heavy assets from tracking (`566054b0`)
-- add rules to ignore secrets (`484334ba`)
-- Removed chrony from package list (`2081ff1d`)
-- Remove duplicate package entries (`6d98ffd5`)
-- Inclusion of profile name and output directory (`fd251351`)
+- improve setting keybinding mechanism (`c008cff7`)
+- remove em dash (`dcec82ba`)
+- clean up welcome app source (`87ee8e35`)
+- excluded heavy assets from tracking (`5a54fa4d`)
+- add rules to ignore secrets (`386720b2`)
+- Removed chrony from package list (`ca9e9997`)
+- Remove duplicate package entries (`8f659209`)
+- Inclusion of profile name and output directory (`a967c8f3`)
 - exclusion of chroot/, binary/ (`7fdc0a92`)
 - initial hooks for base, each editions and flavors (`5202d496`)
 - root files — README, CHANGELOG, LICENSE, direnv (`ca69f6f8`)
@@ -149,26 +149,26 @@
 
 ### 📦 Other
 
--  enforce golden rule within single layer instance (`57489e30`)
-- add knwon safe exclusion (`7c956a60`)
-- scaffolders to use ${ISO_PREFIX} (`3bc14f0e`)
-- change guard variable prefix to `OS_` (`f527462c`)
-- update hook to configure edition specific desktop (`5d359c98`)
-- improve rom installer visuals, add welcome app icon (`2a2c8996`)
-- mode selection window hotkey (`79ee0413`)
-- add edition gaming (`6d705955`)
-- add profile shopno-os-gaming-xfce (`ea6f120d`)
-- copy edition specific background (`dafae267`)
-- bump version to 2.1 (`8141b5d9`)
-- shopno-os goodies (`1a029f9d`)
-- improve os-release generation (`6d606516`)
-- minor tweaks (`ad468e82`)
-- add support url and distro trademark (`fb30b15d`)
-- Update repository root variable name (`cdf5320d`)
-- Add new edition and flavor (`1a457ece`)
-- Add lint test suite (`6c96614f`)
-- Initial test pipeline stubs (`c5d668a6`)
-- Add build scripts (`b52064f0`)
+-  enforce golden rule within single layer instance (`67240371`)
+- add knwon safe exclusion (`7bfaadaa`)
+- scaffolders to use ${ISO_PREFIX} (`ef4bf1a6`)
+- change guard variable prefix to `OS_` (`0ae2306d`)
+- update hook to configure edition specific desktop (`a676eea9`)
+- improve rom installer visuals, add welcome app icon (`5ec1cea6`)
+- mode selection window hotkey (`c381af93`)
+- add edition gaming (`bd6b155a`)
+- add profile shopno-os-gaming-xfce (`2df6ba24`)
+- copy edition specific background (`5a2b0c56`)
+- bump version to 2.1 (`93c94192`)
+- shopno-os goodies (`f71f16aa`)
+- improve os-release generation (`1b060807`)
+- minor tweaks (`fbed7120`)
+- add support url and distro trademark (`e0aae133`)
+- Update repository root variable name (`bd2429f8`)
+- Add new edition and flavor (`d4410e8e`)
+- Add lint test suite (`2b9ed95a`)
+- Initial test pipeline stubs (`93116e8c`)
+- Add build scripts (`e1f7e338`)
 - initial vm and nvidia layer stubs (`6d9794fa`)
 - calamares installer config and welcome-app stub (`d9e96e56`)
 - initial build pipeline — build.sh, brand.sh, common.sh (`f3a1716d`)
@@ -183,38 +183,38 @@
 
 ### ✨ Features
 
-- add gaming in VALID_EDITIONS array (`61283adf`)
+- add gaming in VALID_EDITIONS array (`b7b1f93c`)
 
 ### 🐛 Bug Fixes
 
-- grub background (`524df7ad`)
-- grub background source location (`4847bc8b`)
-- grub assests path (`288db5fb`)
-- google chrome multiple sources files (`7a0e25e1`)
-- post dpkg hook locking apt for too long (`bde6ad7e`)
-- iso signing (`02303270`)
-- Grub conflict while building iso (`051ea7e0`)
+- grub background (`025a31fc`)
+- grub background source location (`660a2cc4`)
+- grub assests path (`f330de76`)
+- google chrome multiple sources files (`2e2ae500`)
+- post dpkg hook locking apt for too long (`e711086e`)
+- iso signing (`ea7267b9`)
+- Grub conflict while building iso (`63b7f2fd`)
 - Unbound variable (`a899cfa4`)
 
 ### 📖 Documentation
 
-- new naming law (`d36ddf31`)
-- add stubs for secret env files (`f30aa674`)
-- add secret management (`33d7acee`)
-- Add git-guide (`d26301f3`)
+- new naming law (`373e9c87`)
+- add stubs for secret env files (`342dd1bf`)
+- add secret management (`a5a963c2`)
+- Add git-guide (`96d6a3f3`)
 - add CHANGELOG.md [v2.0] (`0caa0fa9`)
 - initial commit (`3a3cf4c8`)
 
 ### 🔧 Build System
 
-- add and source secret.sh in build pipeline (`f46a3038`)
+- add and source secret.sh in build pipeline (`1743a74c`)
 
 ### 🧹 Maintenance
 
-- add rules to ignore secrets (`484334ba`)
-- Removed chrony from package list (`2081ff1d`)
-- Remove duplicate package entries (`6d98ffd5`)
-- Inclusion of profile name and output directory (`fd251351`)
+- add rules to ignore secrets (`386720b2`)
+- Removed chrony from package list (`ca9e9997`)
+- Remove duplicate package entries (`8f659209`)
+- Inclusion of profile name and output directory (`a967c8f3`)
 - exclusion of chroot/, binary/ (`7fdc0a92`)
 - initial hooks for base, each editions and flavors (`5202d496`)
 - root files — README, CHANGELOG, LICENSE, direnv (`ca69f6f8`)
@@ -222,15 +222,15 @@
 
 ### 📦 Other
 
-- shopno-os goodies (`1a029f9d`)
-- improve os-release generation (`6d606516`)
-- minor tweaks (`ad468e82`)
-- add support url and distro trademark (`fb30b15d`)
-- Update repository root variable name (`cdf5320d`)
-- Add new edition and flavor (`1a457ece`)
-- Add lint test suite (`6c96614f`)
-- Initial test pipeline stubs (`c5d668a6`)
-- Add build scripts (`b52064f0`)
+- shopno-os goodies (`f71f16aa`)
+- improve os-release generation (`1b060807`)
+- minor tweaks (`fbed7120`)
+- add support url and distro trademark (`e0aae133`)
+- Update repository root variable name (`bd2429f8`)
+- Add new edition and flavor (`d4410e8e`)
+- Add lint test suite (`2b9ed95a`)
+- Initial test pipeline stubs (`93116e8c`)
+- Add build scripts (`e1f7e338`)
 - initial vm and nvidia layer stubs (`6d9794fa`)
 - calamares installer config and welcome-app stub (`d9e96e56`)
 - initial build pipeline — build.sh, brand.sh, common.sh (`f3a1716d`)
