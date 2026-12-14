@@ -6,11 +6,11 @@ sidebar: widget
 navigation: widget
 
 strings:
-    productName:         ShopnoOS 2.4 (uday)
+    productName:         ShopnoOS 2.3.1 (uday)
     shortProductName:    ShopnoOS GAMING
-    version:             2.4
-    shortVersion:        2.4
-    versionedName:       ShopnoOS 2.4
+    version:             2.3.1
+    shortVersion:        2.3.1
+    versionedName:       ShopnoOS 2.3.1
     shortVersionedName:  ShopnoOS GAMING
     bootloaderEntryName: ShopnoOS GAMING
     productUrl:          https://jadupc.com/
