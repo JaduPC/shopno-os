@@ -24,7 +24,7 @@ Most small distros are a pile of scripts around `live-build`. ShopnoOS is two pr
 |---|---|---|---|
 | `shopno-os-core` | core | TTY only | Servers, containers seeds, netboot |
 | `shopno-os-desktop-xfce` | desktop | XFCE | General-purpose desktop |
-| `shopno-os-gaming-xfce` | gaming | XFCE | Gaming + media (RetroPie, Kodi) |
+| `shopno-os-gaming-xfce` | gaming | XFCE | Gaming + media (RetroPie, shopno-shell) |
 
 ## Quickstart
 
