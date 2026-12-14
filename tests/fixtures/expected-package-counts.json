@@ -63,7 +63,6 @@
         "note": "xorriso 1.5.x cannot parse this image (multi-extent SUSP CE from >4GB squashfs); extracted via 7z fallback"
       },
       "critical_packages": [
-        "kodi",
         "antimicro",
         "calamares",
         "xfce4",

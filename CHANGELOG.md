@@ -18,6 +18,7 @@ A licensing point release. The gaming edition no longer ships console BIOS files
 - New lint `tests/lint/check-no-firmware-blobs.sh` fails if BIOS, firmware or `*.bin`/`*.rom`/`*.bios` files appear in any `includes.chroot`
 - New lint `tests/lint/check-no-bundled-game-media.sh` fails if EmulationStation themes or scraped game media appear in any `includes.chroot`
 - New lint `tests/lint/check-no-home-paths.sh` fails on `/home/<name>` paths or development-machine leftovers in any `includes.chroot` or `skel`
+- Package smoke test: `kodi` is no longer a critical package for the gaming profile; it was removed in 2.3 and shopno-shell plays local media
 
 ### 📖 Documentation
 
