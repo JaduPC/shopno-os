@@ -1,3 +1,5 @@
+## [Unreleased]
+
 ## [2.3.1] - 2026-12-14
 
 A licensing point release. The gaming edition no longer ships console BIOS files, firmware, save files, non-commercial themes or scraped media. The 2.2 and 2.3 gaming ISOs are withdrawn; use 2.3.1. The desktop and core ISOs are rebuilt at 2.3.1 with no changes beyond the version.
