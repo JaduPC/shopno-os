@@ -1,3 +1,4 @@
+amd64-microcode
 atmel-firmware
 bluetooth
 bluez
@@ -30,6 +31,7 @@ firmware-sof-signed
 firmware-ti-connectivity
 firmware-zd1211
 intel-media-va-driver
+intel-microcode
 iw
 linux-headers-amd64
 module-assistant

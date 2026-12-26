@@ -8,6 +8,8 @@
 - Builds download Debian packages from `deb.debian.org` instead of `mirror.sg.gs`. A third-party mirror caught mid-sync failed single packages until its next sync, and retrying didn't help
 - apt retries a failed download up to 5 times during the build (`base/config/apt/apt.conf`, build-time only, not shipped)
 - Every `lb build` attempt keeps its own log in `build/logs/<profile>/`, which `clean.sh` doesn't remove, so a failed attempt's log survives a clean rebuild
+- desktop/gaming `lb_config.sh`: a stray `@` argument and an output redirect (`"${@}" @>/dev/null`) are removed, so `lb config`'s messages reach the build log. The generated config is unchanged (#149)
+- `intel-microcode` and `amd64-microcode` are listed in the base hardware list and checked by the package gate. live-build's firmware step already installed them; the list no longer depends on that. The container build excludes them (#173)
 
 ### 📖 Documentation
 

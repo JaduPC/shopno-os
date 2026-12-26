@@ -25,7 +25,9 @@
         "apparmor",
         "cryptsetup",
         "curl",
-        "git"
+        "git",
+        "intel-microcode",
+        "amd64-microcode"
       ]
     },
     "shopno-os-desktop-xfce": {
@@ -47,7 +49,9 @@
         "thunar",
         "network-manager-gnome",
         "live-tools",
-        "flatpak"
+        "flatpak",
+        "intel-microcode",
+        "amd64-microcode"
       ]
     },
     "shopno-os-gaming-xfce": {
@@ -69,7 +73,9 @@
         "xfce4",
         "lightdm",
         "xorg",
-        "live-tools"
+        "live-tools",
+        "intel-microcode",
+        "amd64-microcode"
       ]
     }
   }
