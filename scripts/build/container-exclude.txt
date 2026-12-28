@@ -55,6 +55,8 @@ mtools
 # packages need exact entries (found by auditing FINAL, not by guessing).
 firmware-*
 atmel-firmware
+# CPU microcode loads from the host kernel's initrd, never a container.
+*-microcode
 bluez*
 
 # Wireless / Bluetooth / GPU hardware stacks (no such hardware in a container)

@@ -78,7 +78,7 @@ lb config --binary-image        "${LB_BINARY_IMAGES}" \
         --memtest               "${LB_MEMTEST}" \
         --bootloaders           "${LB_BOOTLOADERS}" \
         --bootappend-live "${LB_BOOTAPPEND_LIVE}" \
-        "${@}" @>/dev/null
+        "${@}"
 
 
 
