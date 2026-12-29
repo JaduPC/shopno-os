@@ -28,10 +28,19 @@ on:
       - '.github/workflows/build-iso.yml'
   workflow_dispatch:
     inputs:
+      # A fixed list: GitHub rejects any other value at dispatch time.
+      # The "Validate profile" step re-checks it anyway (#144), because
+      # the value reaches a sudo rm -rf on the persistent runner.
+      # Add new profiles here.
       profile:
-        description: 'Single profile to build (e.g. shopno-os-gaming-xfce)'
-        required: false
+        description: 'Single profile to build'
+        type: choice
+        required: true
         default: 'shopno-os-core'
+        options:
+          - shopno-os-core
+          - shopno-os-desktop-xfce
+          - shopno-os-gaming-xfce
 
 # Successive PR synchronizes cancel the superseded build - a half-built
 # ISO is no artifact worth keeping, so never pay for stale commits.
@@ -61,7 +70,9 @@ jobs:
       matrix:
         # pull_request events carry no inputs (null) → full set;
         # workflow_dispatch carries the chosen profile → just that one.
-        profile: ${{ fromJSON(github.event.inputs.profile && format('["{0}"]', github.event.inputs.profile) || '["shopno-os-core", "shopno-os-desktop-xfce"]') }}
+        # toJSON quotes and escapes the value, so a stray quote can't
+        # produce invalid JSON.
+        profile: ${{ fromJSON(github.event.inputs.profile && format('[{0}]', toJSON(github.event.inputs.profile)) || '["shopno-os-core", "shopno-os-desktop-xfce"]') }}
     env:
       PROFILE: ${{ matrix.profile }}
     # GitHub-hosted ceiling is 6h/job. A live-build run (chroot + squashfs)
@@ -72,6 +83,23 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # #144: PROFILE ends up in `sudo rm -rf "build/${PROFILE}"` on the
+      # persistent runner. Reject anything that isn't a plain profile
+      # name with a profile.env, before any step uses it. The cleanup
+      # step only runs when this step succeeded.
+      - name: Validate profile
+        id: validate
+        run: |
+          if [[ ! "${PROFILE}" =~ ^shopno-os-[a-z0-9-]+$ ]]; then
+            echo "::error::Invalid profile name: '${PROFILE}' (expected shopno-os-<name>, lowercase letters, digits and dashes)"
+            exit 1
+          fi
+          if [[ ! -f "profiles/${PROFILE}/profile.env" ]]; then
+            echo "::error::Unknown profile: profiles/${PROFILE}/profile.env does not exist"
+            exit 1
+          fi
+          echo "Profile OK: ${PROFILE}"
 
       # Hosted runners ship ~72GB total with ~19-29GB free; toolchain
       # SDKs we never touch are the cheapest gigabytes to reclaim.
@@ -133,7 +161,8 @@ jobs:
       - name: Smoke test - package presence
         env:
           TMPDIR: /var/tmp
-        run: ./tests/smoke/test-packages-present.sh "${{ steps.iso.outputs.iso }}"
+          ISO: ${{ steps.iso.outputs.iso }}
+        run: ./tests/smoke/test-packages-present.sh "${ISO}"
 
       # Graduated to a blocking gate per #42: green on self-hosted KVM
       # across profiles and runs, so the hosted-TCG hedging below no longer
@@ -144,7 +173,9 @@ jobs:
       # polling exits on detection, so typical cost is minutes.
       - name: Smoke test - boot gate
         id: boot
-        run: ./tests/smoke/test-iso-boots.sh "${{ steps.iso.outputs.iso }}" --timeout 300
+        env:
+          ISO: ${{ steps.iso.outputs.iso }}
+        run: ./tests/smoke/test-iso-boots.sh "${ISO}" --timeout 300
 
       # architecture.md §13: retained 7 days. ISO + manifest + build log -
       # enough to re-run either smoke test locally without rebuilding.
@@ -171,6 +202,13 @@ jobs:
       # then flatten unconditionally — logs already shipped above.
       # build/logs/ holds build.sh's per-attempt copies of build.log
       # (root-owned too); build.log itself was uploaded above.
+      # Runs only after "Validate profile" passed (#144), and re-checks
+      # the name itself, since this is the one step that deletes as root.
       - name: Clean build tree (self-hosted persistence)
-        if: always()
-        run: sudo rm -rf "build/${{ env.PROFILE }}" build/output build/logs
+        if: always() && steps.validate.outcome == 'success'
+        run: |
+          if [[ ! "${PROFILE}" =~ ^shopno-os-[a-z0-9-]+$ ]]; then
+            echo "::error::Refusing to clean: invalid profile name '${PROFILE}'"
+            exit 1
+          fi
+          sudo rm -rf "build/${PROFILE}" build/output build/logs
