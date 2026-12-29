@@ -1,9 +1,18 @@
 name: Lint
 
-# architecture.md §13: runs on every push, every PR. paths-ignore skips runs
-# that can't possibly trip a lint check (docs-only changes)
+# architecture.md §13: every PR, and every push to dev and main.
+# paths-ignore skips runs that can't possibly trip a lint check
+# (docs-only changes).
+#
+# push is limited to dev/main (#162): a push to a PR branch fires both
+# push and pull_request for the same commit, with different github.ref
+# values (refs/heads/<branch> vs refs/pull/<n>/merge), so a concurrency
+# group can't merge them. A shared group would cancel one at random and
+# leave a "cancelled" check on the PR. PR branches lint through
+# pull_request; build.sh lints locally too.
 on:
   push:
+    branches: [dev, main]
     paths-ignore:
       - 'docs/**'
       - '**/*.md'
@@ -14,8 +23,8 @@ on:
       - '**/*.md'
       - 'CHANGELOG.md'
 
-# A push to a branch with an open PR fires both `push` and `pull_request: synchronize`
-# for the same commit which this collapses the duplicate run instead of paying for both.
+# Superseded runs on the same ref (a PR's next push, or the next push
+# to dev) cancel the older run.
 concurrency:
   group: lint-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true

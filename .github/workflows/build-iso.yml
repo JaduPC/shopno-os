@@ -8,8 +8,8 @@ name: Build ISO
 # channel is exactly what the plan forbids (promotion, not rebuild).
 # PRs build the proven set; manual dispatch builds any single profile
 # (including gaming-xfce, which stays dispatch-only — see docs/ci-cd.md §8).
-# Caching + self-hosted runner are follow-ups gated on actually hitting
-# hosted-runner limits (see devops-integration-plan.md §3).
+# Builds run on the self-hosted runner shopno-iso-builder (since T5,
+# infra/terraform/). Caching is a follow-up (#47, #176).
 on:
   pull_request:
     branches: [dev]
@@ -75,10 +75,8 @@ jobs:
         profile: ${{ fromJSON(github.event.inputs.profile && format('[{0}]', toJSON(github.event.inputs.profile)) || '["shopno-os-core", "shopno-os-desktop-xfce"]') }}
     env:
       PROFILE: ${{ matrix.profile }}
-    # GitHub-hosted ceiling is 6h/job. A live-build run (chroot + squashfs)
-    # is exactly the workload this quota wasn't sized for - if core starts
-    # approaching it, that's the measured trigger for the self-hosted runner
-    # (devops-integration-plan.md §3), not a reason to shrink the build.
+    # A backstop, not a budget: desktop takes ~1h on the runner. 6h is
+    # also the GitHub-hosted job ceiling, should runs-on ever revert.
     timeout-minutes: 360
     steps:
       - name: Checkout
@@ -101,12 +99,20 @@ jobs:
           fi
           echo "Profile OK: ${PROFILE}"
 
-      # Hosted runners ship ~72GB total with ~19-29GB free; toolchain
-      # SDKs we never touch are the cheapest gigabytes to reclaim.
-      - name: Free disk space
+      # GitHub-hosted Ubuntu images only: they ship ~72GB with ~19-29GB
+      # free, and these SDKs are the cheapest gigabytes to reclaim. The
+      # paths don't exist on the self-hosted Debian runner, and the
+      # docker prune would wipe any image cache it keeps (#162).
+      - name: Free disk space (GitHub-hosted only)
+        if: runner.environment == 'github-hosted'
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           sudo docker image prune --all --force 2>/dev/null || true
+
+      # The self-hosted runner persists between jobs, so its apt cache
+      # grows; the disk report shows headroom in every job log.
+      - name: Clean apt cache and report disk
+        run: |
           sudo apt-get clean
           df -h /
 
@@ -114,16 +120,17 @@ jobs:
       # Plus: qemu-system-x86 + ovmf (boot gate), squashfs-tools (unsquashfs
       # for the package gate), p7zip-full (7z fallback for >4GB squashfs
       # images xorriso 1.5.x cannot parse - load-bearing for gaming-xfce).
-      # gpg/rsync/cpio are preinstalled on ubuntu-24.04 runners.
+      # gpg, rsync and cpio come from the runner image (cloud-init.yaml).
       - name: Install build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y debootstrap xorriso squashfs-tools jq qemu-system-x86 ovmf p7zip-full
-          # Noble ships NO live-build package (verified across universe/
-          # multiverse/updates/backports) and whatever `lb` resolves there
-          # rejects flags this project requires. Install Debian trixie's
-          # live-build instead - arch:all scripts, needs only cpio +
-          # debootstrap. Pinned version + checksum; re-pin on trixie updates.
+          # Pinned live-build + keyring (ADR-004). Written for Ubuntu
+          # runners, which have no usable live-build; on the Debian runner
+          # cloud-init installs the same versions today, so this reinstalls
+          # them. It stays until the pin moves into cloud-init with
+          # apt-mark hold: without it, the runner's unattended-upgrades
+          # would change CI's toolchain silently (#162).
           if dpkg -S /usr/bin/lb >/dev/null 2>&1; then
             echo "NOTE: /usr/bin/lb already owned by: $(dpkg -S /usr/bin/lb)"
           fi
@@ -142,7 +149,7 @@ jobs:
           echo "9ea7778e443144ca490668737a8ab22dd3e748bb99e805e22ec055abeb3c7fac  ${KEYRING_DEB}" | sha256sum -c -
           sudo dpkg -i "${KEYRING_DEB}"
 
-      # --skip-sign: no GPG key on hosted runners (signing stays a release-
+      # --skip-sign: no GPG key on CI runners (signing stays a release-
       # machine step via scripts/release/sign-iso.sh). Lint runs inside
       # build.sh too - defense in depth, not skipped.
       - name: Build ISO
@@ -165,8 +172,7 @@ jobs:
         run: ./tests/smoke/test-packages-present.sh "${ISO}"
 
       # Graduated to a blocking gate per #42: green on self-hosted KVM
-      # across profiles and runs, so the hosted-TCG hedging below no longer
-      # applies where this runs. Budgets are evidence-based (early-exit
+      # across profiles and runs. Budgets are evidence-based (early-exit
       # telemetry: core ~30s, desktop ~80s on KVM) with generous multiples
       # (~10x core, ~4x desktop) - boring, forgettable, flake-resistant.
       # The step still consumes its full budget on verdict-less runs only;

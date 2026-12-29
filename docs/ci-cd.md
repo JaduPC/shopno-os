@@ -29,7 +29,7 @@ Three workflows exist today, all under `.github/workflows/`:
 
 | Workflow | File | Status |
 |---|---|---|
-| Lint | `lint-packages.yml` | Live, green, every push + PR except docs-only changes (`paths-ignore`) |
+| Lint | `lint-packages.yml` | Live, green, every PR and every push to `dev`/`main`, except docs-only changes (`paths-ignore`) |
 | Build ISO | `build-iso.yml` | Live, matrix `core` + `desktop-xfce` on PRs, green; gaming dispatch-only |
 | Build Container | `container-build.yml` | Live, all slices: prove on PR, push + sign + attest + verify on merge — see §2.3 |
 
@@ -48,7 +48,7 @@ Runs the four fast, no-build-required checks documented in `docs/package-ownersh
 3. `tests/lint/check-brand-vars-used.sh` — declared-vs-used brand variables
 4. `scripts/dev/lint-packages.sh` — the same script `build.sh` runs before every build (naming convention, empty lists, package-name format, intra-list duplicates, edition/flavor duplicates, layer-policy violations)
 
-No build, no root, no live-build toolchain — finishes in roughly 35 seconds. `paths-ignore` skips runs that can't trip a lint check at all (`docs/**`, `**/*.md`, `CHANGELOG.md`). No `workflow_dispatch` — this is a known asymmetry (see [§3](#3-trigger-reference)): there is currently no button to force a standalone lint run outside a push or PR.
+No build, no root, no live-build toolchain — finishes in roughly 35 seconds. `paths-ignore` skips runs that can't trip a lint check at all (`docs/**`, `**/*.md`, `CHANGELOG.md`). No `workflow_dispatch` — this is a known asymmetry (see [§3](#3-trigger-reference)): there is currently no button to force a standalone lint run outside a push or PR. A branch without a PR gets no CI lint; `build.sh` still lints locally.
 
 ### 2.2 `build-iso.yml`
 
@@ -56,7 +56,8 @@ Builds one ISO on the self-hosted runner (`shopno-iso-builder`: 8 vCPU / 16 GB, 
 
 ```
 Checkout
-  → Free disk space (reclaim ~gigabytes of preinstalled toolchains never used)
+  → Free disk space (GitHub-hosted runners only; skipped on shopno-iso-builder)
+  → Clean apt cache and report disk
   → Install build dependencies (+ pinned Debian trixie live-build/keyring — see §5)
   → build.sh <profile> --skip-sign
   → Locate built ISO
@@ -116,7 +117,8 @@ The push is forced, so `main`/`dev` on the mirror always match this repo exactly
 ## 3. Trigger Reference
 
 ```
-Push to any branch (incl. dev) — triggers lint, does NOT trigger build-iso
+Push to dev or main            — triggers lint, does NOT trigger build-iso
+Push to any other branch       — triggers nothing (its PR runs lint)
 A PR to dev                    — triggers lint + build-iso matrix; container-build if it touches an image input (script, denylist, workflow, package lists, core profile, keyring, libs, brand)
 Merge dev to main               — triggers lint, does NOT trigger build-iso
 Manual dispatch                 — does NOT trigger lint, triggers build-iso (any profile) or container-build (core only)
@@ -125,7 +127,7 @@ Manual dispatch                 — does NOT trigger lint, triggers build-iso (a
 This is enforced by the trigger blocks themselves, not just intended:
 
 - `build-iso.yml` listens **only** to `pull_request: branches: [dev]` and `workflow_dispatch`. It has no `push` trigger at all — pushing directly to `dev` never fires it.
-- `lint-packages.yml` listens to `push` and `pull_request`, neither scoped to a branch — it fires on any push (including the fast-forward merge push that lands on `main`) and any PR. It has no `workflow_dispatch`, so manual dispatch never runs lint.
+- `lint-packages.yml` listens to `push: branches: [dev, main]` (including the fast-forward merge push that lands on `main`) and to every `pull_request`. Push is branch-scoped because a push to a PR branch fires both events for one commit, with different `github.ref` values, so no concurrency group can merge them (#162). It has no `workflow_dispatch`, so manual dispatch never runs lint.
 - `container-build.yml` gates `pull_request: branches: [dev]` and `push: branches: [dev]` on image-input paths (build script, denylist, workflow itself, `base/package-lists/`, `editions/core/package-lists/`, core profile, `base/config/archives/`, `scripts/lib/`, `brand/`) plus the gate's own files (content-gate test, fixture), and dispatches the chosen core-family profile (`inputs.profile`, defaulting to core). Standing rule: any file the workflow consumes belongs in the filter. Registry writes happen on push events only — PR runs prove without publishing, and the proving job holds no write/OIDC rights at all, so a PR can never leak an image even on misconfiguration.
 
 Reading the row for "a PR to `dev`" carefully: the matrix resolves from event inputs — `pull_request` events carry none, so the run builds the full `["shopno-os-core", "shopno-os-desktop-xfce"]` set; `workflow_dispatch` builds exactly the chosen profile. Gaming never runs unasked (see [§8](#8-known-limits-measured-not-feared)).

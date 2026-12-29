@@ -11,6 +11,7 @@
 - desktop/gaming `lb_config.sh`: a stray `@` argument and an output redirect (`"${@}" @>/dev/null`) are removed, so `lb config`'s messages reach the build log. The generated config is unchanged (#149)
 - `intel-microcode` and `amd64-microcode` are listed in the base hardware list and checked by the package gate. live-build's firmware step already installed them; the list no longer depends on that. The container build excludes them (#173)
 - CI `build-iso.yml`: the manual-run `profile` input is a fixed list, checked again by a validation step before anything uses it. The root-run cleanup only runs after that check passes, and values reach scripts through environment variables instead of being pasted into them (#144)
+- CI: Lint runs once per PR push instead of twice; push-triggered lint is limited to `dev` and `main`. The ISO workflow skips the Ubuntu-only "Free disk space" cleanup on the self-hosted runner, and its outdated hosted-runner comments are updated (#162)
 
 ### 📖 Documentation
 

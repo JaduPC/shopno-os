@@ -678,7 +678,7 @@ This is the law. Violations cause live-build conflicts and debugging sessions me
 | AMD ROCm | `hardware/amd/package-lists/` | Base - ever |
 | open-vm-tools, virtualbox-guest | `hardware/vm/package-lists/` | Base or editions |
 
-**Enforcement:** `scripts/dev/lint-packages.sh` scans all `.list.chroot` files across all layers and fails the build if any package name appears in more than one layer. Run it before every commit. It also runs automatically in CI on every push via `lint-packages.yml`.
+**Enforcement:** `scripts/dev/lint-packages.sh` scans all `.list.chroot` files across all layers and fails the build if any package name appears in more than one layer. Run it before every commit. It also runs automatically in CI on every PR and every push to `dev`/`main` via `lint-packages.yml`.
 
 ---
 
@@ -769,7 +769,7 @@ tests/
 
 `test-packages-present.sh` answers the complementary question — does the ISO *contain* what its layers declared — by extracting the squashfs **without root** (xorriso, with a 7z fallback for images xorriso 1.5.x can't parse; single-file `unsquashfs` of `var/lib/dpkg/status`, never a loop mount, so it runs in unprivileged CI). It deliberately checks a **floor plus a critical-package list, not exact counts**: exact counts go stale on every upstream Debian change and train people to bump numbers blindly, while a floor catches catastrophic drops and the critical list catches layer-merge regressions deterministically. Expectations live in `expected-package-counts.json`, which records per-profile `validated_against_real_iso` flags — a floor derived only from declared lists (unvalidated) is intentionally weaker than one recalibrated from a real build, and the flag says which is which.
 
-**Lint tests** run on every push and do not require a build. They are fast and catch the most common classes of error: duplicate packages, hardcoded names, and unused brand variables.
+**Lint tests** run on every PR and every push to `dev`/`main`, and do not require a build. They are fast and catch the most common classes of error: duplicate packages, hardcoded names, and unused brand variables.
 
 ---
 
@@ -779,7 +779,7 @@ Three workflows in `.github/workflows/`:
 
 | Workflow | Trigger | Does |
 |----------|---------|------|
-| `lint-packages.yml` | Every push, every PR | Runs all `tests/lint/` scripts; fails fast on any violation |
+| `lint-packages.yml` | Every PR; pushes to `dev`/`main` | Runs all `tests/lint/` scripts; fails fast on any violation |
 | `build-iso.yml` | PRs targeting `dev`, manual dispatch | Matrix build (`core` + `desktop-xfce`, independent verdicts) with package gate blocking and boot gate metric-first; see `docs/ci-cd.md` |
 | `container-build.yml` | PRs targeting `dev` (paths-scoped), push to `dev`, manual dispatch | OCI image build + smoke + SBOM/scan; GHCR push on merge only; see `docs/ci-cd.md` §2.3 |
 | `release.yml` | — (deliberately not built) | Tag-triggered release automation declined, not deferred: phases run locally per `docs/release-process.md`, CI's role ends at proof |
