@@ -12,6 +12,8 @@
 - `intel-microcode` and `amd64-microcode` are listed in the base hardware list and checked by the package gate. live-build's firmware step already installed them; the list no longer depends on that. The container build excludes them (#173)
 - CI `build-iso.yml`: the manual-run `profile` input is a fixed list, checked again by a validation step before anything uses it. The root-run cleanup only runs after that check passes, and values reach scripts through environment variables instead of being pasted into them (#144)
 - CI: Lint runs once per PR push instead of twice; push-triggered lint is limited to `dev` and `main`. The ISO workflow skips the Ubuntu-only "Free disk space" cleanup on the self-hosted runner, and its outdated hosted-runner comments are updated (#162)
+- Self-hosted runner: cloud-init installs the pinned live-build from snapshot.debian.org and holds it. CI no longer reinstalls it every build; a new "Check pinned toolchain" step fails early if the runner's live-build or keyring doesn't match `infra/terraform/toolchain.json`. ADR-011 supersedes ADR-004 (#181)
+- `infra/terraform/create-runner.sh` creates, resizes or destroys a runner VM, sized from the host: it refuses more vCPUs than the host has threads, less than 8 GiB or more RAM than the host can spare, and disks that don't fit the chosen pool. The storage pool is no longer fixed, each VM gets its own terraform workspace, and a canary runner can run next to the current one (#181)
 
 ### 📖 Documentation
 

@@ -1,6 +1,7 @@
-# Self-hosted ISO-builder runner VM (T1: scaffolding, plan-only proof).
-# No apply yet: cloud-init does not exist until T2, so there is
-# nothing to boot. Token variable is declared (T3) but unused here.
+# Self-hosted ISO-builder runner VM. One VM per terraform workspace,
+# workspace named after var.name, so a canary and the production
+# runner never share state or resource names. Run it through
+# create-runner.sh, which sizes the VM from the host (see README.md).
 #
 # Provider schema note: 0.9.x is attribute-style (os/devices maps,
 # memory in KiB, capacity in bytes) per upstream v0.9.9 examples and
@@ -21,39 +22,35 @@ provider "libvirt" {
   uri = "qemu:///system"
 }
 
-# Dedicated NAT network. The host reaches guests directly (host is
-# the gateway), so operator SSH needs no port forward; the guest
-# takes DHCP from the range below and T3's runbook resolves it via
-# `virsh domifaddr`. Off-host high-port DNAT lands in T3, when the
-# address is owned by cloud-init (T2) instead of DHCP.
-resource "libvirt_network" "runner" {
-  name = "shopno-runner"
+locals {
+  # Pinned live-build + keyring floor (ADR-011). build-iso.yml reads
+  # the same file and checks the runner against it.
+  toolchain = jsondecode(file("${path.module}/toolchain.json"))
 
-  forward = {
-    mode = "nat"
+  # Everything cloud-init.yaml needs except the token.
+  seed_vars = {
+    runner_name        = var.name
+    runner_labels      = join(",", var.runner_labels)
+    live_build_version = local.toolchain.live_build.version
+    live_build_url     = local.toolchain.live_build.url
+    live_build_sha256  = local.toolchain.live_build.sha256
   }
 
-  ips = [
-    {
-      address = "192.168.124.1"
-      prefix  = 24
-      dhcp = {
-        ranges = [
-          {
-            start = "192.168.124.100"
-            end   = "192.168.124.200"
-          }
-        ]
-      }
-    }
-  ]
+  # cloud-init runs once per instance-id. Deriving it from the seed
+  # (template + non-secret inputs) means any seed change gets a new id
+  # and runs, instead of relying on a hand-bumped counter. The token is
+  # left out: it changes every apply and is not a config change.
+  instance_id = "${var.name}-${substr(sha256(join("\n", [
+    file("${path.module}/cloud-init.yaml"),
+    jsonencode(local.seed_vars),
+  ])), 0, 12)}"
 }
 
-# Pristine stock Debian trixie cloud image, pinned URL + checksum
-# (see variables.tf). Never written to directly: the boot disk below
-# overlays it, so T5's destroy/apply re-clones from a clean base.
+# Stock Debian trixie cloud image. Never written to directly: the boot
+# disk below overlays it, so destroy/apply re-clones from a clean base.
+# Per-VM name, so two runners never fight over one base volume.
 resource "libvirt_volume" "base" {
-  name = "debian-13-genericcloud-amd64.qcow2"
+  name = "${var.name}-base-debian-13-genericcloud-amd64.qcow2"
   pool = var.storage_pool
 
   target = {
@@ -69,12 +66,10 @@ resource "libvirt_volume" "base" {
   }
 }
 
-# Locked 60 GB disk on the iso pool: T0 measured the default pool at
-# 41 GB free, which does not fit.
 resource "libvirt_volume" "runner" {
-  name     = "shopno-iso-builder.qcow2"
+  name     = "${var.name}.qcow2"
   pool     = var.storage_pool
-  capacity = var.disk_bytes
+  capacity = var.disk_gib * 1073741824
 
   target = {
     format = {
@@ -90,19 +85,17 @@ resource "libvirt_volume" "runner" {
   }
 }
 
-# Cloud-init seed (T2): rendered from cloud-init.yaml with the token
-# from TF_VAR_github_token, so the secret never touches git. Follows
-# the upstream pattern (cloudinit disk -> iso volume -> cdrom).
+# Cloud-init seed: rendered from cloud-init.yaml with the token from
+# TF_VAR_github_token, so the secret never touches git. Follows the
+# upstream pattern (cloudinit disk -> iso volume -> cdrom).
 resource "libvirt_cloudinit_disk" "runner" {
-  name = "shopno-iso-builder-cloudinit"
+  name = "${var.name}-cloudinit"
   user_data = templatefile("${path.module}/cloud-init.yaml",
-  { github_token = var.github_token })
+  merge(local.seed_vars, { github_token = var.github_token }))
 
   meta_data = <<-EOT
-    # Bump on any seed change: cloud-init runs once per instance-id,
-    # so a rebooted overlay would otherwise skip the new config.
-    instance-id: shopno-iso-builder-009
-    local-hostname: shopno-iso-builder
+    instance-id: ${local.instance_id}
+    local-hostname: ${var.name}
   EOT
 
   network_config = <<-EOT
@@ -117,7 +110,7 @@ resource "libvirt_cloudinit_disk" "runner" {
 }
 
 resource "libvirt_volume" "cloudinit" {
-  name = "shopno-iso-builder-cloudinit.iso"
+  name = "${var.name}-cloudinit.iso"
   pool = var.storage_pool
 
   # No target.format: the provider auto-detects the seed as iso
@@ -131,12 +124,11 @@ resource "libvirt_volume" "cloudinit" {
   }
 }
 
-# Locked shape: 8 vCPU / 16 GB RAM / 60 GB disk.
-# Memory is KiB in the 0.9 schema (16 GiB = 16777216).
+# Memory is KiB in the 0.9 schema.
 resource "libvirt_domain" "runner" {
-  name   = "shopno-iso-builder"
+  name   = var.name
   vcpu   = var.vcpu
-  memory = var.memory_kib
+  memory = var.memory_gib * 1048576
   type   = "kvm"
 
   # Unconfined, matching this host's established pattern (existing
@@ -148,7 +140,7 @@ resource "libvirt_domain" "runner" {
     }
   ]
 
-  # host-passthrough: the guest keeps the Ryzen's svm flag, so
+  # host-passthrough: the guest keeps the host CPU's svm/vmx flag, so
   # nested KVM works. Without it the domain defaults to qemu64 and
   # the kvm label is a lie (boot gate would fall back to TCG).
   cpu = {
@@ -194,13 +186,15 @@ resource "libvirt_domain" "runner" {
       }
     ]
 
+    # The network is shared and lives outside terraform (network.xml),
+    # so destroying this VM never takes it from another runner.
     interfaces = [
       {
         type  = "network"
         model = { type = "virtio" }
         source = {
           network = {
-            network = libvirt_network.runner.name
+            network = var.network_name
           }
         }
       }
@@ -238,6 +232,10 @@ output "vm_name" {
   value = libvirt_domain.runner.name
 }
 
+output "runner_labels" {
+  value = join(",", var.runner_labels)
+}
+
 output "ssh" {
-  value = "virsh domifaddr shopno-iso-builder  # guest IP (T2 adds user)"
+  value = "virsh --connect qemu:///system domifaddr ${var.name}  # then: ssh builder@<ip>"
 }

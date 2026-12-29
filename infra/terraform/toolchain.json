@@ -1,0 +1,11 @@
+{
+  "_comment": "Pinned build toolchain for the self-hosted runner (ADR-011). Read by main.tf (cloud-init provisioning) and by build-iso.yml (version check). Moving the pin: see infra/terraform/README.md.",
+  "live_build": {
+    "version": "1:20250505+deb13u1",
+    "url": "https://snapshot.debian.org/archive/debian/20250823T024047Z/pool/main/l/live-build/live-build_20250505%2Bdeb13u1_all.deb",
+    "sha256": "58e09779881cbcc631c49ceb703413e0247a87db01823e597b2a1c40a2afd8f4"
+  },
+  "debian_archive_keyring": {
+    "min_version": "2025.1"
+  }
+}

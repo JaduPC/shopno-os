@@ -6,18 +6,49 @@ GitHub Actions runner. Proved dead-and-reborn via destroy/apply
 
 ## Prereqs
 
-- `terraform` (any recent 1.x), `libvirt` system daemon, user in
-  the `kvm` and `libvirt` groups, `/dev/kvm` present.
-- Storage pool `iso` with 60+ GB free (the `default` pool is too
-  small on this host — T0 measured 41 GB free).
-- A runner registration token, fresh (1 h expiry):
+- `terraform` (1.5+), `jq`, `libvirt` system daemon, user in the
+  `kvm` and `libvirt` groups, `/dev/kvm` present (hardware
+  virtualization on in firmware). Nested KVM on, or the boot gate
+  inside the runner falls back to slow TCG emulation.
+- `gh`, logged in with admin on the repo: the script fetches the
+  runner registration token (1 h expiry). Or set
+  `TF_VAR_github_token` yourself:
   `gh api --method POST /repos/fa-saikat/shopno-os/actions/runners/registration-token --jq '.token'`
 
-## Bring it up (T3 verbatim)
+## Create a runner
 
 ```bash
-TF_VAR_github_token=<jit-or-pat> terraform apply
+./create-runner.sh             # production name and labels
+./create-runner.sh --canary    # shopno-iso-builder-canary, label iso-builder-canary
+./create-runner.sh --plan      # show what would happen, change nothing
 ```
+
+The script reads the host (CPU threads, RAM, storage pools, KVM),
+suggests a size, and asks for each setting:
+
+| Setting | Floor | Ceiling | Suggested |
+|---|---|---|---|
+| vCPUs | 2 | host threads | threads - 2, at most 8 |
+| Memory | 8 GiB | host RAM - 4 GiB | free RAM - 2, at most 16 |
+| Disk | 60 GiB | pool free space - 1 | 60 |
+| Storage pool | — | active pools only | most free space |
+
+It refuses values outside those limits, a name another VM already
+uses, and a host without `/dev/kvm`. It warns (and asks) when memory
+is above what's free right now, when the VM would get nearly every
+CPU thread, or when a non-production name carries the `iso-builder`
+label. Flags skip the questions: `--vcpu 6 --memory 12 --disk 80
+--pool disks-dir --yes`. `variables.tf` enforces the same floors when
+terraform is run directly.
+
+Each VM gets its own terraform workspace, named after it, and its
+settings are saved to `runners/<name>.tfvars.json` (gitignored,
+host-specific, no secrets). terraform prints its plan and asks before
+applying; the script never auto-approves.
+
+The network `shopno-runner` is shared by every runner and lives
+outside terraform (`network.xml`), so destroying one runner never
+takes it from another. The script creates it when missing.
 
 ## Prove it (all three, every time)
 
@@ -25,17 +56,68 @@ TF_VAR_github_token=<jit-or-pat> terraform apply
 virsh --connect qemu:///system list
 gh api repos/fa-saikat/shopno-os/actions/runners \
   --jq '.runners[] | {name, status, labels: [.labels[].name]}'
-terraform plan   # expect: no changes (convergence, not drift)
+terraform workspace select <name> && terraform plan -var-file=runners/<name>.tfvars.json
 ```
 
-Expect: domain `shopno-iso-builder` running; runner `online`
-with labels `self-hosted,linux,iso-builder,kvm` (plus the
-automatic `Linux,X64`); plan exit 0.
+Expect: the domain running; the runner `online` with its labels
+(plus the automatic `Linux,X64`). The plan isn't empty: a fresh or
+missing token changes the rendered cloud-init, so the seed resources
+show changes. Anything that touches the boot disk deserves a second
+look.
+On the guest, `cloud-init status --long` reports `done`, and
+`dpkg-query -W live-build` plus `apt-mark showhold` show the pinned,
+held live-build.
+
+## Canary: prove a new runner next to the current one
+
+1. `./create-runner.sh --canary`. It registers with the label
+   `iso-builder-canary` and not `iso-builder`, so jobs from `dev`
+   and PRs keep going to the current runner.
+2. On a branch (no PR), point `runs-on` in `build-iso.yml` at
+   `[self-hosted, linux, iso-builder-canary]` and push it. Then run
+   each profile on it:
+   `gh workflow run build-iso.yml --ref <branch> -f profile=shopno-os-gaming-xfce`
+3. Cut over once it's proven: give the canary the `iso-builder`
+   label (Settings -> Actions -> Runners, or re-create it with
+   `--labels`), shut the old VM down, and merge the workflow change.
+   Keep the old VM, shut off, until you're sure. Starting it again is
+   the rollback.
+
+## Resize
+
+Run `./create-runner.sh --name <name>` again with new values; it
+offers the saved ones. Read terraform's plan: "update in-place" keeps
+the VM, "must be replaced" rebuilds it and its disk. Without
+terraform, on a shut-off VM:
+`virsh setvcpus <name> N --config --maximum`, `virsh setvcpus <name> N --config`,
+`virsh setmaxmem <name> NG --config`, `virsh setmem <name> NG --config`.
+That leaves terraform's state behind, so the next apply puts back the
+saved size unless you update `runners/<name>.tfvars.json` too.
+
+## Move the pin
+
+The pinned live-build lives in `toolchain.json`: cloud-init installs
+and holds it, and `build-iso.yml` fails any build where the runner
+doesn't match (ADR-011).
+
+1. Find the new `.deb` on snapshot.debian.org and record its URL and
+   sha256 (`https://snapshot.debian.org/mr/file/<sha1>/info` gives
+   the `first_seen` timestamp for the URL).
+2. Edit `toolchain.json` (version with its `1:` epoch, URL, sha256).
+3. Update the runner: rebuild it with `create-runner.sh`, or on the
+   live VM:
+   ```bash
+   sudo apt-mark unhold live-build
+   sudo apt-get install --allow-downgrades ./live-build_<version>_all.deb
+   sudo apt-mark hold live-build
+   ```
+4. Merge. Until the runner matches the file, every ISO build fails at
+   "Check pinned toolchain", which is intended.
 
 ## Reach the guest
 
 ```bash
-virsh --connect qemu:///system domifaddr shopno-iso-builder
+virsh --connect qemu:///system domifaddr <name>
 ssh -i ~/.ssh/gh builder@<lease-ip>
 ```
 
@@ -48,11 +130,20 @@ or the qemu-agent channel
 Stale DHCP leases linger — always match the lease MAC against
 `virsh domiflist` before trusting an address.
 
-## Rebuild / destroy
+## Destroy
 
 ```bash
-terraform destroy   # everything is disposable by design
+./create-runner.sh --destroy --name <name>
 ```
+
+Only runners this script created (saved settings plus a workspace that
+manages the VM). terraform lists what it removes and asks. The
+network and other runners stay, and so does the GitHub registration:
+remove it under Settings -> Actions -> Runners.
+
+The original `shopno-iso-builder` (T5) has no terraform state left,
+so neither terraform nor this script can change or destroy it. Retire
+it by hand with virsh once a replacement is proven.
 
 ## Gotchas learned (T3)
 
@@ -65,15 +156,17 @@ terraform destroy   # everything is disposable by design
   forcing `raw` trips a provider read-back bug.
 - `network_config` must match `driver: virtio_net` (the kernel
   name, not the virtio model string), or the guest gets no DHCP.
-- cloud-init runs once per `instance-id`: bump it on any seed
-  change or reboots silently skip the new config.
+- cloud-init runs once per `instance-id`. main.tf derives it from
+  the seed (template plus non-secret inputs), so a seed change gets a
+  new id by itself. It used to be bumped by hand.
 - `svc.sh install/start` resolve relative to CWD — `cd` into the
   runner dir first or they die with "Must run from runner root".
 - Headless: `APT::Install-Recommends "false"` keeps
   `qemu-system-x86` from dragging a GTK stack along.
-- Token never enters git: `TF_VAR_github_token` env only, and
-  never print a full `plan`/`show` (rendered `user_data` carries
-  the secret). Filter output to resource lines.
+- Token never enters git: `TF_VAR_github_token` env only. The
+  rendered `user_data` is marked sensitive, so plans print it as
+  `(sensitive value)`, but workspace state (`terraform.tfstate.d/`,
+  gitignored) holds it in clear text.
 
 ## T5 record (cutover + rebirth)
 

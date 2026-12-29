@@ -1,10 +1,13 @@
 #cloud-config
 # The whole machine (T2). Every stanza maps to a T0 inventory entry
 # or carries a one-line justification. Rendered by templatefile() in
-# main.tf: ${github_token} arrives via TF_VAR_github_token (T3, JIT),
-# never in git. Runner agent pinned v2.337.0 (upstream, 2026-08-26).
+# main.tf: the registration token arrives via TF_VAR_github_token
+# (T3, JIT), never in git. Name, labels and the live-build pin are
+# template inputs too (variables.tf, toolchain.json).
+# A literal shell dollar-brace is written $${ here, or templatefile() eats it.
+# Runner agent pinned v2.337.0 (upstream, 2026-08-26).
 
-hostname: shopno-iso-builder
+hostname: ${runner_name}
 manage_etc_hosts: true
 
 users:
@@ -25,8 +28,8 @@ apt:
     APT::Install-Suggests "false";
 
 packages:
-  # T0 verbatim: the proven builder set, no guessing.
-  - live-build # same pin as CI (build-iso.yml); the ISO pipeline
+  # T0 verbatim: the proven builder set, no guessing. live-build is
+  # not listed: it is installed pinned and held, see write_files.
   - debootstrap
   - mmdebstrap
   - xorriso
@@ -55,7 +58,35 @@ packages:
 package_update: true
 package_upgrade: true
 
+# Pinned live-build, held (ADR-011). From snapshot.debian.org, so the
+# exact version stays fetchable after trixie point releases drop it
+# from the main archive. The hold keeps unattended-upgrades off it;
+# build-iso.yml fails loudly if the version or the hold is missing.
+# debian-archive-keyring is deliberately not held: archive keys must
+# keep updating, CI only checks a minimum version.
+write_files:
+  - path: /usr/local/sbin/shopno-install-live-build
+    permissions: "0755"
+    content: |
+      #!/bin/sh
+      set -eu
+      deb=/var/cache/shopno-live-build.deb
+      curl -fsSL --retry 3 --max-time 300 -o "$deb" '${live_build_url}'
+      echo '${live_build_sha256}  '"$deb" | sha256sum -c -
+      apt-get install -y --allow-downgrades "$deb"
+      apt-mark hold live-build
+      have=$(dpkg-query -W -f='$${Version}' live-build)
+      if [ "$have" != '${live_build_version}' ]; then
+        echo "live-build is $have, expected ${live_build_version}" >&2
+        exit 1
+      fi
+      echo "live-build $have installed and held"
+
 runcmd:
+  # Before the runner registers, so no job can start on a runner
+  # without the pinned toolchain. A failure shows in
+  # `cloud-init status --long`, and build-iso.yml's check fails too.
+  - /usr/local/sbin/shopno-install-live-build
   # Belt and braces: the users module only sets groups at creation,
   # so re-runs on a reused overlay would never add kvm back.
   - usermod -aG kvm builder
@@ -74,7 +105,7 @@ runcmd:
   - chown -R builder:builder /home/builder/actions-runner
   # --replace: T5 destroys/re-applies under the same name, so
   # re-registration must not fail on the stale entry.
-  - su builder -c '/home/builder/actions-runner/config.sh --url https://github.com/fa-saikat/shopno-os --token ${github_token} --name shopno-iso-builder --labels self-hosted,linux,iso-builder,kvm --unattended --replace'
+  - su builder -c '/home/builder/actions-runner/config.sh --url https://github.com/fa-saikat/shopno-os --token ${github_token} --name ${runner_name} --labels ${runner_labels} --unattended --replace'
   # svc.sh resolves the install relative to CWD, so cd first —
   # absolute-path invocation dies with "Must run from runner root".
   - cd /home/builder/actions-runner && ./svc.sh install builder
@@ -82,6 +113,6 @@ runcmd:
   # Restart every boot: the service keeps the supplementary groups
   # from its first start, so a later group change (kvm above) would
   # otherwise stay invisible to jobs until a manual restart. T4 proved it.
-  - systemctl restart actions.runner.fa-saikat-shopno-os.shopno-iso-builder.service || true
+  - systemctl restart actions.runner.fa-saikat-shopno-os.${runner_name}.service || true
 
-final_message: "Runner online: check Settings -> Runners for shopno-iso-builder."
+final_message: "Runner online: check Settings -> Runners for ${runner_name}."

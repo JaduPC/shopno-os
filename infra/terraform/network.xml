@@ -1,0 +1,20 @@
+<!--
+  Shared NAT network for every runner VM (production and canary).
+  Kept outside terraform so destroying one runner never removes the
+  network another runner is using. create-runner.sh defines and starts
+  it when missing; by hand:
+    virsh -c qemu:///system net-define network.xml
+    virsh -c qemu:///system net-autostart shopno-runner
+    virsh -c qemu:///system net-start shopno-runner
+  The host is the gateway (192.168.124.1), so operator SSH needs no
+  port forward; guests take DHCP from the range below.
+-->
+<network>
+  <name>shopno-runner</name>
+  <forward mode='nat'/>
+  <ip address='192.168.124.1' prefix='24'>
+    <dhcp>
+      <range start='192.168.124.100' end='192.168.124.200'/>
+    </dhcp>
+  </ip>
+</network>
