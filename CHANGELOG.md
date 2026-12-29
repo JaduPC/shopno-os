@@ -10,6 +10,7 @@
 - Every `lb build` attempt keeps its own log in `build/logs/<profile>/`, which `clean.sh` doesn't remove, so a failed attempt's log survives a clean rebuild
 - desktop/gaming `lb_config.sh`: a stray `@` argument and an output redirect (`"${@}" @>/dev/null`) are removed, so `lb config`'s messages reach the build log. The generated config is unchanged (#149)
 - `intel-microcode` and `amd64-microcode` are listed in the base hardware list and checked by the package gate. live-build's firmware step already installed them; the list no longer depends on that. The container build excludes them (#173)
+- CI `build-iso.yml`: the manual-run `profile` input is a fixed list, checked again by a validation step before anything uses it. The root-run cleanup only runs after that check passes, and values reach scripts through environment variables instead of being pasted into them (#144)
 
 ### 📖 Documentation
 
