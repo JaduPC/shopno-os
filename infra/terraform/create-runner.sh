@@ -100,8 +100,18 @@ done
 
 [[ -t 0 ]] || OPT_YES=1
 
-_virsh() { virsh --connect "${URI}" "$@"; }
+# LC_ALL=C: the script matches virsh's English output ("Active: yes").
+_virsh() { LC_ALL=C virsh --connect "${URI}" "$@"; }
 _tf() { terraform -chdir="${SCRIPT_DIR}" "$@"; }
+
+# _has_line TEXT LINE -> 0 when TEXT has exactly LINE as one of its
+# lines. Never pipe a command into `grep -q` here: grep -q exits on the
+# first match, the writer can die of SIGPIPE, and under pipefail the
+# whole pipeline then reads as "no match" (the inactive-network bug).
+_has_line() { grep -Fqx -- "${2}" <<< "${1}"; }
+
+# _workspaces -> one workspace name per line, without the "* " marker
+_workspaces() { _tf workspace list 2>/dev/null | sed 's/^[* ]*//'; }
 
 _is_uint() { [[ "${1}" =~ ^[0-9]+$ ]]; }
 
@@ -119,9 +129,9 @@ _ask() {
 
 # _managed NAME -> 0 when workspace NAME's state holds the domain
 _managed() {
-    _tf workspace list 2>/dev/null | sed 's/^[* ]*//' | grep -qx "${1}" || return 1
+    _has_line "$(_workspaces)" "${1}" || return 1
     _tf workspace select "${1}" >/dev/null
-    _tf state list 2>/dev/null | grep -qx 'libvirt_domain.runner'
+    _has_line "$(_tf state list 2>/dev/null)" 'libvirt_domain.runner'
 }
 
 require_command terraform virsh jq
@@ -273,7 +283,8 @@ IFS=',' read -r -a LABEL_ARR <<< "${LABELS}"
 for l in "${LABEL_ARR[@]}"; do
     [[ "${l}" =~ ^[A-Za-z0-9._-]+$ ]] || die "Invalid label '${l}'."
 done
-printf '%s\n' "${LABEL_ARR[@]}" | grep -qx 'self-hosted' || die "Labels must include self-hosted."
+LABEL_LINES="$(printf '%s\n' "${LABEL_ARR[@]}")"
+_has_line "${LABEL_LINES}" 'self-hosted' || die "Labels must include self-hosted."
 
 WARNINGS=0
 if (( VCPU > THREADS - 2 )); then
@@ -284,7 +295,7 @@ if (( MEM > MEM_AVAIL_GIB )); then
     log_warn "Memory: ${MEM} GiB is more than the ${MEM_AVAIL_GIB} GiB free right now. Free RAM first, or the host may swap or kill the VM."
     WARNINGS=1
 fi
-if [[ "${NAME}" != "${PROD_NAME}" ]] && printf '%s\n' "${LABEL_ARR[@]}" | grep -qx 'iso-builder'; then
+if [[ "${NAME}" != "${PROD_NAME}" ]] && _has_line "${LABEL_LINES}" 'iso-builder'; then
     log_warn "'${NAME}' carries the iso-builder label: it will take production jobs from dev and PRs."
     WARNINGS=1
 fi
@@ -310,7 +321,8 @@ fi
 # -----------------------------------------------------------------------------
 # Network (shared, outside terraform)
 # -----------------------------------------------------------------------------
-if ! _virsh net-info "${NETWORK}" >/dev/null 2>&1; then
+NET_INFO="$(_virsh net-info "${NETWORK}" 2>/dev/null || true)"
+if [[ -z "${NET_INFO}" ]]; then
     [[ "${OPT_PLAN}" -eq 1 ]] && log_warn "Network ${NETWORK} doesn't exist yet; apply would create it from network.xml."
     if [[ "${OPT_PLAN}" -eq 0 ]]; then
         confirm "Network ${NETWORK} doesn't exist. Define and start it from network.xml?" || die "Stopped."
@@ -318,7 +330,7 @@ if ! _virsh net-info "${NETWORK}" >/dev/null 2>&1; then
         _virsh net-autostart "${NETWORK}"
         _virsh net-start "${NETWORK}"
     fi
-elif ! _virsh net-info "${NETWORK}" | grep -qE '^Active:\s+yes'; then
+elif ! grep -Eq '^Active:[[:space:]]+yes$' <<< "${NET_INFO}"; then
     if [[ "${OPT_PLAN}" -eq 0 ]]; then
         confirm "Network ${NETWORK} is inactive. Start it?" || die "Stopped."
         _virsh net-start "${NETWORK}"
@@ -345,7 +357,7 @@ TF_VARS=(
 
 if [[ "${OPT_PLAN}" -eq 1 ]]; then
     # Plan only: no workspace is created, nothing is saved.
-    if _tf workspace list | sed 's/^[* ]*//' | grep -qx "${NAME}"; then
+    if _has_line "$(_workspaces)" "${NAME}"; then
         _tf workspace select "${NAME}" >/dev/null
     else
         # The default workspace holds no runner, so the plan shows a
