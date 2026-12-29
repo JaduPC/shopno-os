@@ -303,4 +303,4 @@ Three lint scripts in `scripts/dev/` enforce branding hygiene:
 ./scripts/dev/lint-packages.sh   # runs brand validation as a side effect
 ```
 
-Run these before every release. They are also run automatically by the `lint-packages.yml` CI workflow on every push.
+Run these before every release. They are also run automatically by the `lint-packages.yml` CI workflow on every PR and every push to `dev`/`main`.
