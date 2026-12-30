@@ -159,6 +159,15 @@ it by hand with virsh once a replacement is proven.
 - cloud-init runs once per `instance-id`. main.tf derives it from
   the seed (template plus non-secret inputs), so a seed change gets a
   new id by itself. It used to be bumped by hand.
+- Root-owned leftovers: `build-iso.yml` cleans `build/` at the end of
+  every job, but a job killed mid-build (crash, power loss, shutdown)
+  never reaches that step, and every later checkout then fails on the
+  root-owned tree (EACCES, #177). cloud-init installs a job-started
+  hook (`/usr/local/sbin/shopno-runner-job-started.sh`, registered in
+  the runner's `.env`) that removes root-owned entries under `build/`
+  before each job. It unmounts leftover chroot mounts first, refuses
+  to delete while any remain, and uses `rm --one-file-system`. Its
+  output shows in the job's "Set up runner" step.
 - `svc.sh install/start` resolve relative to CWD — `cd` into the
   runner dir first or they die with "Must run from runner root".
 - Headless: `APT::Install-Recommends "false"` keeps

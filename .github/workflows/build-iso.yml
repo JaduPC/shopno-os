@@ -226,4 +226,7 @@ jobs:
             echo "::error::Refusing to clean: invalid profile name '${PROFILE}'"
             exit 1
           fi
-          sudo rm -rf "build/${PROFILE}" build/output build/logs
+          # --one-file-system: a failed build can leave chroot mounts
+          # (/proc, /sys, /dev) in place; rm then skips them and fails
+          # visibly instead of deleting the runner's own /dev or /proc.
+          sudo rm -rf --one-file-system "build/${PROFILE}" build/output build/logs
