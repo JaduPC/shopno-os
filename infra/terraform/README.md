@@ -168,6 +168,15 @@ it by hand with virsh once a replacement is proven.
   before each job. It unmounts leftover chroot mounts first, refuses
   to delete while any remain, and uses `rm --one-file-system`. Its
   output shows in the job's "Set up runner" step.
+- Runner version: cloud-init installs the **latest** actions/runner
+  release at creation time (`/usr/local/sbin/shopno-install-runner`),
+  sha256-checked against GitHub's asset digest and the SHA in the
+  release notes; the runner updates itself after that. It used to be
+  pinned (v2.337.0), and GitHub stops queueing jobs to a runner that
+  hasn't updated within 30 days of a newer release: a fresh VM on the
+  old pin sat online and idle with jobs queued. Creation needs
+  `api.github.com` reachable; a failed install shows in
+  `cloud-init status --long` and the runner never registers.
 - `svc.sh install/start` resolve relative to CWD — `cd` into the
   runner dir first or they die with "Must run from runner root".
 - Headless: `APT::Install-Recommends "false"` keeps

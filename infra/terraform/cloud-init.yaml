@@ -5,7 +5,8 @@
 # (T3, JIT), never in git. Name, labels and the live-build pin are
 # template inputs too (variables.tf, toolchain.json).
 # A literal shell dollar-brace is written $${ here, or templatefile() eats it.
-# Runner agent pinned v2.337.0 (upstream, 2026-08-26).
+# Runner agent: the latest release at creation time, sha256-checked
+# (shopno-install-runner below); it keeps itself updated after that.
 
 hostname: ${runner_name}
 manage_etc_hosts: true
@@ -82,6 +83,47 @@ write_files:
       fi
       echo "live-build $have installed and held"
 
+  # Latest runner release, not a pin. GitHub stops queueing jobs to a
+  # runner that hasn't updated within 30 days of a newer release, and
+  # an old pin only updates itself once GitHub offers it an update: a
+  # fresh VM on v2.337.0 sat idle with jobs queued (#181). The sha256
+  # comes from GitHub's asset digest, cross-checked against the SHA in
+  # the release notes when both are there; a mismatch or neither
+  # aborts the install.
+  - path: /usr/local/sbin/shopno-install-runner
+    permissions: "0755"
+    content: |
+      #!/bin/sh
+      set -eu
+      api=https://api.github.com/repos/actions/runner/releases/latest
+      rel=$(curl -fsSL --retry 3 --max-time 60 -H 'Accept: application/vnd.github+json' "$api")
+      tag=$(printf '%s' "$rel" | jq -r '.tag_name')
+      ver=$(printf '%s' "$tag" | sed 's/^v//')
+      name="actions-runner-linux-x64-$ver.tar.gz"
+      url=$(printf '%s' "$rel" | jq -r --arg n "$name" '.assets[] | select(.name == $n) | .browser_download_url')
+      digest=$(printf '%s' "$rel" | jq -r --arg n "$name" '.assets[] | select(.name == $n) | .digest // ""' | sed 's/^sha256://')
+      notes=$(printf '%s' "$rel" | jq -r '.body // ""' | sed -n 's/.*<!-- BEGIN SHA linux-x64 -->\([0-9a-f]*\)<!-- END SHA linux-x64 -->.*/\1/p' | head -n 1)
+      if [ -z "$url" ]; then
+        echo "no $name in release $tag" >&2
+        exit 1
+      fi
+      if [ -n "$digest" ] && [ -n "$notes" ] && [ "$digest" != "$notes" ]; then
+        echo "sha256 mismatch for $name: asset digest $digest, release notes $notes" >&2
+        exit 1
+      fi
+      sha=$digest
+      [ -n "$sha" ] || sha=$notes
+      if [ -z "$sha" ]; then
+        echo "no published sha256 for $name, refusing to install" >&2
+        exit 1
+      fi
+      tgz=/var/cache/actions-runner.tar.gz
+      curl -fsSL --retry 3 --max-time 300 -o "$tgz" "$url"
+      echo "$sha  $tgz" | sha256sum -c -
+      install -d -o builder -g builder /home/builder/actions-runner
+      su builder -c "tar xzf $tgz -C /home/builder/actions-runner"
+      echo "actions runner $ver installed"
+
   # Job-started hook (ACTIONS_RUNNER_HOOK_JOB_STARTED, set in runcmd).
   # build-iso.yml cleans build/ at the end of every job, but only when
   # the job reaches its end. A crash, power loss or shutdown mid-build
@@ -136,10 +178,9 @@ runcmd:
   # unattended-upgrades enabled with distro defaults; schedule
   # tuning deferred past first boot (T3 observes, T6 may tune).
   - systemctl enable --now unattended-upgrades
-  # Runner agent, pinned tarball, owned by the service user.
-  - install -d -o builder -g builder /home/builder/actions-runner
-  - su builder -c 'curl -sL --max-time 300 -o /tmp/actions-runner.tar.gz https://github.com/actions/runner/releases/download/v2.337.0/actions-runner-linux-x64-2.337.0.tar.gz'
-  - su builder -c 'tar xzf /tmp/actions-runner.tar.gz -C /home/builder/actions-runner'
+  # Runner agent: latest release, sha256-checked, owned by the
+  # service user (write_files above).
+  - /usr/local/sbin/shopno-install-runner
   - /home/builder/actions-runner/bin/installdependencies.sh
   - chown -R builder:builder /home/builder/actions-runner
   # --replace: T5 destroys/re-applies under the same name, so
