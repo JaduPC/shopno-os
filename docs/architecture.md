@@ -77,7 +77,7 @@ An optional fourth layer sits alongside these:
 
 | Layer | Controls | Changes | Example Contents |
 |-------|----------|---------|-----------------|
-| `base/` | What the OS **is** | Rarely - only for universal concerns | kernel, firmware, systemd, apparmor, ufw |
+| `base/` | What the OS **is** | Rarely - only for universal concerns | kernel, firmware, systemd, apparmor |
 | `editions/<n>/` | What the OS **does** | Per release cycle | xorg, pipewire, docker, build-essential |
 | `flavors/<n>/` | What the OS **looks like** | Per user preference | gnome-shell, lightdm, plasma-desktop |
 | `hardware/<n>/` | Hardware-specific additions | As hardware targets are added | nvidia-driver, open-vm-tools, rpi-firmware |
@@ -136,7 +136,7 @@ shopno-os/
 │   ├── package-lists/
 │   │   ├── shopno-os-base.list.chroot          # systemd, grub, cryptsetup, sudo, etc.
 │   │   ├── shopno-os-hardware.list.chroot      # kernel, firmware-*, dkms, iw
-│   │   ├── shopno-os-security.list.chroot      # apparmor, ufw, openssh, openvpn
+│   │   ├── shopno-os-security.list.chroot      # apparmor, openvpn (no SSH, #141)
 │   │   └── shopno-os-utils.list.chroot         # curl, wget, git, vim, htop, jq, etc.
 │   ├── config/
 │   │   ├── archives/                       # APT repo injection for build and live system
@@ -263,7 +263,7 @@ The foundation shared by every ISO produced from this repository. Changes here a
 - Boot infrastructure: `grub`, `shim-signed`, `mokutil`, `efibootmgr`
 - Init system: `systemd`, `systemd-timesyncd`, `dbus`
 - Kernel and firmware: `linux-headers-amd64`, all `firmware-*` packages, `dkms`
-- Security baseline: `apparmor`, `ufw`, `openssh-client/server`, `openvpn`
+- Security baseline: `apparmor`, `openvpn`. No SSH server or client in any edition; `ufw` and `fail2ban` are core-only (#141)
 - Core utilities: `curl`, `wget`, `git`, `vim`, `bash-completion`, `jq`, `htop`
 - APT infrastructure: `apt-transport-https`, `ca-certificates`, `gnupg`
 - Locale and timezone tooling
@@ -665,7 +665,8 @@ This is the law. Violations cause live-build conflicts and debugging sessions me
 |---|---|---|
 | Kernel, firmware-*, dkms | `base/package-lists/shopno-os-hardware` | Anywhere else |
 | systemd, grub, cryptsetup, sudo | `base/package-lists/shopno-os-base` | Anywhere else |
-| apparmor, ufw, openssh, openvpn | `base/package-lists/shopno-os-security` | Editions or flavors |
+| apparmor, openvpn | `base/package-lists/shopno-os-security` | Editions or flavors |
+| ufw, fail2ban | `editions/core/package-lists/shopno-os-core` | Base, other editions or flavors |
 | curl, wget, git, vim, htop | `base/package-lists/shopno-os-utils` | Anywhere else |
 | xorg, pipewire, network-manager | `editions/desktop/package-lists/` | Base or flavors |
 | flatpak, cups, common GUI apps | `editions/desktop/package-lists/` | Base or flavors |

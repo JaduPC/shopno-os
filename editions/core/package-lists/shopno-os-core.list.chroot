@@ -33,6 +33,9 @@ sed
 vim-tiny
 cron
 rsyslog
+fail2ban
+nftables
+ufw
 live-boot
 live-boot-initramfs-tools
 live-config

@@ -17,10 +17,10 @@ A flavor defines what the OS *looks and feels like*. It provides a desktop envir
 | Belongs in Flavor | Belongs in Edition | Belongs in Base |
 |---|---|---|
 | `gnome-shell`, `gdm3`, GNOME themes | `xorg`, `pipewire`, `network-manager` | `systemd`, firmware, kernel |
-| `kde-plasma-desktop`, `sddm` | `cups`, `sane` (print stack) | `apparmor`, `ufw` |
+| `kde-plasma-desktop`, `sddm` | `cups`, `sane` (print stack) | `apparmor`, `auditd` |
 | `xfce4`, `lightdm`, `xscreensaver` | `flatpak`, `gnome-software` | `bash`, `coreutils`, `curl` |
 | DE-specific app replacements | Common apps (`gimp`, `vlc`, `ffmpeg`) | `grub`, `shim`, `mokutil` |
-| `dconf`/gschema overrides | `pulseaudio`, `alsa-utils` | `openssh`, `openvpn` |
+| `dconf`/gschema overrides | `pulseaudio`, `alsa-utils` | `openvpn`, `openconnect` |
 
 ---
 

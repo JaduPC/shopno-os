@@ -10,10 +10,11 @@ The `core` edition is ShopnoOS stripped to its functional minimum: a bootable, n
 
 - Everything in `base/` (kernel, firmware, systemd, security tools)
 - Essential CLI tools: network, storage, archiving, text processing
-- OpenSSH server (enabled, hardened by default)
-- Chrony (NTP), rsyslog, fail2ban, UFW
+- UFW, enabled on first boot: incoming connections are dropped, outgoing allowed
+- fail2ban (its Debian `sshd` jail is ready if you add an SSH server)
+- systemd-timesyncd (time sync), rsyslog
 - `podman` for rootless container workloads (no Docker daemon)
-- Security hardening via sysctl and SSH config drops
+- Security hardening via sysctl
 
 ## What It Deliberately Excludes
 
@@ -26,12 +27,24 @@ The `core` edition is ShopnoOS stripped to its functional minimum: a bootable, n
 | Printing (CUPS)       | Not a server concern                      |
 | KVM / QEMU / Docker   | Power-user tools — lives in `pro` edition |
 | Any DE or WM          | Flavor layer only                         |
+| OpenSSH server/client | Not shipped in any edition (#141): the live session would accept SSH logins with live-config's well-known password |
 
 ## Installing to Disk
 
 Core has no Calamares (it needs a display server). The ISO ships **debian-installer in live mode**, text frontend only: choose **Install ShopnoOS** in the boot menu. d-i asks for disk, user and hostname, then copies the live rootfs to disk and removes the live-only packages (`live-boot`, `live-config`, …). No root password is set by default, so the first user gets `sudo`.
 
 The installer is configured in `profiles/shopno-os-core/profile.env` (`LB_DEBIAN_INSTALLER`, `LB_DEBIAN_INSTALLER_GUI`, `LB_BOOTAPPEND_INSTALL`) and rebranded by `base/hooks/binary/0010-brand-installer.hook.binary` (installer initrd) and `0020-brand-disk-info.hook.binary` (medium label). Decision record: `docs/decisions/010-core-installer-debian-installer-live.md`.
+
+## Remote Access (SSH)
+
+No SSH server ships. To reach an installed core system remotely:
+
+```
+sudo apt install openssh-server
+sudo ufw allow OpenSSH
+```
+
+Installing the package generates fresh host keys and starts `ssh.service`; the firewall drops the connection until you allow it.
 
 ## Target Use Cases
 
@@ -60,4 +73,4 @@ Output: `shopno-os-1.0-core-none-amd64-<YYYYMMDD>.iso`
 
 | Hook                              | Stage  | Purpose                                                      |
 | --------------------------------- | ------ | ------------------------------------------------------------ |
-| `0010-core-hardening.hook.chroot` | chroot | Disable unused services, harden SSH + sysctl, set UFW defaults |
+| `0010-core-hardening.hook.chroot` | chroot | Disable unused services, enable fail2ban/ufw/rsyslog/timesyncd (build fails if one is missing), enable UFW on boot, harden sysctl |

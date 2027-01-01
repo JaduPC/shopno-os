@@ -59,19 +59,19 @@ Use the layer prefix that matches where the change lives.
 ### Examples
 
 ```
-base: add auditd to abrar-security.list.chroot
+base: add auditd to shopno-os-security.list.chroot
 edition(desktop): split multimedia packages into separate list
-edition(pro): add virt-manager to abrar-pro-virt.list.chroot
-flavor(xfce): add xcape and xclip to abrar-input.list.chroot
+edition(pro): add virt-manager to shopno-os-pro-virt.list.chroot
+flavor(xfce): add xcape and xclip to shopno-os-input.list.chroot
 flavor(xfce): add wget hook for neohtop until packaged in apt repo
 hardware(nvidia): initial nvidia layer scaffold
 brand: update DISTRO_CODENAME to Noor
-profiles: add abrar-desktop-xfce profile
+profiles: add shopno-os-desktop-xfce profile
 build: fix symlink logic in inject-packages.sh
 scripts: add lint-packages.sh duplicate detection
 tools: add calamares bootloader.conf for efi targets
 docs: add package-ownership runbook
-fix: correct malformed ibus-avro entry in abrar-input.list.chroot
+fix: correct malformed ibus-avro entry in shopno-os-input.list.chroot
 chore: remove duplicate package entries from package lists
 release: bump version to 1.1 in brand/identity/name.env
 ```
@@ -157,7 +157,7 @@ Issues are repo-level, not branch-level. Open them from anywhere.
 Areas: `packaging`, `build`, `flavor`, `edition`, `hardware`, `brand`, `docs`
 
 ```
-[packaging] Package neohtop into Abrar APT repo (remove wget hook)
+[packaging] Package neohtop into the ShopnoOS APT repo (remove wget hook)
 [build] lint-packages.sh does not catch cross-list duplicates
 [flavor] Add hyprland flavor scaffold
 ```
@@ -189,8 +189,8 @@ git status
 git diff
 
 # Stage and commit
-git add base/package-lists/abrar-security.list.chroot
-git commit -m "base: add apparmor and ufw to security list"
+git add base/package-lists/shopno-os-security.list.chroot
+git commit -m "base: add apparmor and auditd to security list"
 
 # Push dev
 git push origin dev

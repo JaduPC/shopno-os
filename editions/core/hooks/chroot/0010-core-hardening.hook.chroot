@@ -5,12 +5,31 @@
 # Stage:   chroot (runs inside the built rootfs)
 # Purpose: Apply security hardening appropriate for a server/CLI edition
 # Number:  0010 — runs early, before any edition-specific app setup
+#
+# No SSH server ships in any edition (#141): the live session would expose
+# live-config's well-known password. Admins install openssh-server after
+# install and open the port themselves (editions/core/README.md).
 # =============================================================================
 set -euo pipefail
 
 echo ">>> [core/0010-core-hardening] Starting..."
 
+# shellcheck source=/dev/null
+source /etc/shopno-os/build-vars.env
+: "${DISTRO_NAME:?DISTRO_NAME missing from build-vars.env}"
+: "${DISTRO_ID:?DISTRO_ID missing from build-vars.env}"
+
+# Unit file present? Checked on disk: systemd isn't running in the chroot.
+unit_exists() {
+    local d
+    for d in /etc/systemd/system /usr/lib/systemd/system /lib/systemd/system; do
+        [[ -e "${d}/${1}" ]] && return 0
+    done
+    return 1
+}
+
 # --- Disable unnecessary services for a minimal core image ------------------
+# Optional: most of these aren't installed in core; skip quietly if absent.
 SERVICES_TO_DISABLE=(
     bluetooth.service
     ModemManager.service
@@ -21,53 +40,48 @@ SERVICES_TO_DISABLE=(
 )
 
 for svc in "${SERVICES_TO_DISABLE[@]}"; do
-    if systemctl list-unit-files "${svc}" &>/dev/null; then
+    if unit_exists "${svc}"; then
         systemctl disable "${svc}" 2>/dev/null || true
         echo "  - Disabled: ${svc}"
     fi
 done
 
-# --- Enable services that should be on by default ---------------------------
+# --- Enable services that must be on by default ------------------------------
+# Required: each comes from base or the core package lists. A missing unit
+# means a package went missing, so fail the build instead of shipping an
+# image without it.
 SERVICES_TO_ENABLE=(
-    ssh.service
     fail2ban.service
-    chrony.service
+    ufw.service
     rsyslog.service
     fstrim.timer               # SSD-friendly
-    systemd-timesyncd.service
+    systemd-timesyncd.service  # the only time service; chrony isn't shipped
 )
 
 for svc in "${SERVICES_TO_ENABLE[@]}"; do
-    if systemctl list-unit-files "${svc}" &>/dev/null; then
-        systemctl enable "${svc}" 2>/dev/null || true
-        echo "  + Enabled: ${svc}"
+    if ! unit_exists "${svc}"; then
+        echo "ERROR: ${svc} not found; is its package missing from the lists?" >&2
+        exit 1
     fi
+    systemctl enable "${svc}"
+    echo "  + Enabled: ${svc}"
 done
 
-# --- SSH hardening (live image safe defaults) --------------------------------
-SSH_CONFIG="/etc/ssh/sshd_config.d/90-abrar-core.conf"
-cat > "${SSH_CONFIG}" <<'EOF'
-# Abrar Linux — core edition SSH hardening
-# Applied during build; can be overridden by admin post-install
-
-PermitRootLogin no
-PasswordAuthentication yes       # live image needs password auth; change post-install
-PubkeyAuthentication yes
-AuthorizedKeysFile .ssh/authorized_keys
-X11Forwarding no
-AllowAgentForwarding no
-AllowTcpForwarding no
-MaxAuthTries 3
-LoginGraceTime 30
-ClientAliveInterval 300
-ClientAliveCountMax 2
-EOF
-echo "  * SSH hardening config written: ${SSH_CONFIG}"
+# --- Firewall: active on first boot ------------------------------------------
+# /etc/default/ufw already defaults to deny incoming, allow outgoing.
+# ufw.service only applies the rules when ENABLED=yes; `ufw enable` can't
+# run in a chroot, so set the flag directly. No port is opened: nothing in
+# core listens for remote connections.
+UFW_CONF=/etc/ufw/ufw.conf
+grep -q '^ENABLED=' "${UFW_CONF}"
+sed -i 's/^ENABLED=.*/ENABLED=yes/' "${UFW_CONF}"
+grep -q '^DEFAULT_INPUT_POLICY="DROP"$' /etc/default/ufw
+echo "  * UFW enabled at boot: deny incoming, allow outgoing"
 
 # --- Kernel sysctl hardening -------------------------------------------------
-SYSCTL_FILE="/etc/sysctl.d/90-abrar-core.conf"
-cat > "${SYSCTL_FILE}" <<'EOF'
-# Abrar Linux — core edition sysctl hardening
+SYSCTL_FILE="/etc/sysctl.d/90-${DISTRO_ID}-core.conf"
+cat > "${SYSCTL_FILE}" <<EOF
+# ${DISTRO_NAME} — core edition sysctl hardening
 
 # Network
 net.ipv4.conf.all.rp_filter = 1
@@ -92,15 +106,6 @@ fs.protected_hardlinks = 1
 fs.protected_symlinks = 1
 EOF
 echo "  * sysctl hardening config written: ${SYSCTL_FILE}"
-
-# --- UFW default policy (if installed via base security list) ----------------
-if command -v ufw &>/dev/null; then
-    ufw --force reset
-    ufw default deny incoming
-    ufw default allow outgoing
-    ufw allow ssh
-    echo "  * UFW configured: deny incoming, allow SSH"
-fi
 
 # --- Remove live-session leftover files we don't want in base ----------------
 # (live-config handles most of this, belt-and-suspenders)

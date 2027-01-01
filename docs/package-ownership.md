@@ -95,13 +95,11 @@ bluetooth               bluez                   bluez-firmware
 
 #### `shopno-os-security.list.chroot` — Security Baseline
 
-Mandatory security tools deployed on every ISO. AppArmor and ufw are enforced on all editions — including `core`.
+Mandatory security tools deployed on every ISO. No edition ships an SSH server or client (#141); `ufw` and `fail2ban` are core-only (`editions/core/package-lists/shopno-os-core.list.chroot`).
 
 ```
-apparmor                auditd                  libefiboot1
-libefivar1              openconnect             openssh-client
-openssh-server          openvpn                 openvpn-systemd-resolved
-ufw
+apparmor                libefiboot1             libefivar1
+openconnect             openvpn                 openvpn-systemd-resolved
 ```
 
 #### `shopno-os-utils.list.chroot` — Core CLI Utilities
@@ -344,8 +342,7 @@ These packages are required by the architecture or by existing tools but are not
 | Package | Correct Layer | Reason |
 |---------|-------------|--------|
 | `apparmor` | `base/shopno-os-security.list.chroot` | Architecture spec requires it; currently missing |
-| `ufw` | `base/shopno-os-security.list.chroot` | Architecture spec requires it; currently missing |
-| `auditd` | `base/shopno-os-security.list.chroot` | Security baseline — add alongside apparmor/ufw |
+| `auditd` | `base/shopno-os-security.list.chroot` | Security baseline — add alongside apparmor |
 | `live-boot` | `editions/desktop/shopno-os-desktop.list.chroot` | Required for live session |
 | `live-config` | `editions/desktop/shopno-os-desktop.list.chroot` | Required for live session |
 | `live-config-systemd` | `editions/desktop/shopno-os-desktop.list.chroot` | Required for live session |
