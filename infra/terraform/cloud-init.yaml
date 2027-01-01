@@ -1,10 +1,14 @@
 #cloud-config
 # The whole machine (T2). Every stanza maps to a T0 inventory entry
 # or carries a one-line justification. Rendered by templatefile() in
-# main.tf: ${github_token} arrives via TF_VAR_github_token (T3, JIT),
-# never in git. Runner agent pinned v2.337.0 (upstream, 2026-08-26).
+# main.tf: the registration token arrives via TF_VAR_github_token
+# (T3, JIT), never in git. Name, labels and the live-build pin are
+# template inputs too (variables.tf, toolchain.json).
+# A literal shell dollar-brace is written $${ here, or templatefile() eats it.
+# Runner agent: the latest release at creation time, sha256-checked
+# (shopno-install-runner below); it keeps itself updated after that.
 
-hostname: shopno-iso-builder
+hostname: ${runner_name}
 manage_etc_hosts: true
 
 users:
@@ -25,8 +29,8 @@ apt:
     APT::Install-Suggests "false";
 
 packages:
-  # T0 verbatim: the proven builder set, no guessing.
-  - live-build # same pin as CI (build-iso.yml); the ISO pipeline
+  # T0 verbatim: the proven builder set, no guessing. live-build is
+  # not listed: it is installed pinned and held, see write_files.
   - debootstrap
   - mmdebstrap
   - xorriso
@@ -55,7 +59,115 @@ packages:
 package_update: true
 package_upgrade: true
 
+# Pinned live-build, held (ADR-011). From snapshot.debian.org, so the
+# exact version stays fetchable after trixie point releases drop it
+# from the main archive. The hold keeps unattended-upgrades off it;
+# build-iso.yml fails loudly if the version or the hold is missing.
+# debian-archive-keyring is deliberately not held: archive keys must
+# keep updating, CI only checks a minimum version.
+write_files:
+  - path: /usr/local/sbin/shopno-install-live-build
+    permissions: "0755"
+    content: |
+      #!/bin/sh
+      set -eu
+      deb=/var/cache/shopno-live-build.deb
+      curl -fsSL --retry 3 --max-time 300 -o "$deb" '${live_build_url}'
+      echo '${live_build_sha256}  '"$deb" | sha256sum -c -
+      apt-get install -y --allow-downgrades "$deb"
+      apt-mark hold live-build
+      have=$(dpkg-query -W -f='$${Version}' live-build)
+      if [ "$have" != '${live_build_version}' ]; then
+        echo "live-build is $have, expected ${live_build_version}" >&2
+        exit 1
+      fi
+      echo "live-build $have installed and held"
+
+  # Latest runner release, not a pin. GitHub stops queueing jobs to a
+  # runner that hasn't updated within 30 days of a newer release, and
+  # an old pin only updates itself once GitHub offers it an update: a
+  # fresh VM on v2.337.0 sat idle with jobs queued (#181). The sha256
+  # comes from GitHub's asset digest, cross-checked against the SHA in
+  # the release notes when both are there; a mismatch or neither
+  # aborts the install.
+  - path: /usr/local/sbin/shopno-install-runner
+    permissions: "0755"
+    content: |
+      #!/bin/sh
+      set -eu
+      api=https://api.github.com/repos/actions/runner/releases/latest
+      rel=$(curl -fsSL --retry 3 --max-time 60 -H 'Accept: application/vnd.github+json' "$api")
+      tag=$(printf '%s' "$rel" | jq -r '.tag_name')
+      ver=$(printf '%s' "$tag" | sed 's/^v//')
+      name="actions-runner-linux-x64-$ver.tar.gz"
+      url=$(printf '%s' "$rel" | jq -r --arg n "$name" '.assets[] | select(.name == $n) | .browser_download_url')
+      digest=$(printf '%s' "$rel" | jq -r --arg n "$name" '.assets[] | select(.name == $n) | .digest // ""' | sed 's/^sha256://')
+      notes=$(printf '%s' "$rel" | jq -r '.body // ""' | sed -n 's/.*<!-- BEGIN SHA linux-x64 -->\([0-9a-f]*\)<!-- END SHA linux-x64 -->.*/\1/p' | head -n 1)
+      if [ -z "$url" ]; then
+        echo "no $name in release $tag" >&2
+        exit 1
+      fi
+      if [ -n "$digest" ] && [ -n "$notes" ] && [ "$digest" != "$notes" ]; then
+        echo "sha256 mismatch for $name: asset digest $digest, release notes $notes" >&2
+        exit 1
+      fi
+      sha=$digest
+      [ -n "$sha" ] || sha=$notes
+      if [ -z "$sha" ]; then
+        echo "no published sha256 for $name, refusing to install" >&2
+        exit 1
+      fi
+      tgz=/var/cache/actions-runner.tar.gz
+      curl -fsSL --retry 3 --max-time 300 -o "$tgz" "$url"
+      echo "$sha  $tgz" | sha256sum -c -
+      install -d -o builder -g builder /home/builder/actions-runner
+      su builder -c "tar xzf $tgz -C /home/builder/actions-runner"
+      echo "actions runner $ver installed"
+
+  # Job-started hook (ACTIONS_RUNNER_HOOK_JOB_STARTED, set in runcmd).
+  # build-iso.yml cleans build/ at the end of every job, but only when
+  # the job reaches its end. A crash, power loss or shutdown mid-build
+  # leaves a root-owned build/ behind, and every later checkout then
+  # fails on it (EACCES, as in #177). This runs before each job and
+  # removes those leftovers. Fixed path only, nothing taken from the
+  # job. Leftover chroot mounts (/proc, /sys, /dev bind mounts) are
+  # unmounted first, the hook refuses to delete while any remain, and
+  # rm never crosses into another filesystem, so a leftover chroot
+  # can't take the runner's own /dev with it.
+  - path: /usr/local/sbin/shopno-runner-job-started.sh
+    permissions: "0755"
+    content: |
+      #!/bin/bash
+      set -euo pipefail
+      build=/home/builder/actions-runner/_work/shopno-os/shopno-os/build
+      [ -e "$build" ] || exit 0
+      if [ -L "$build" ] || [ ! -d "$build" ]; then
+        echo "job-started hook: refusing, $build is not a plain directory" >&2
+        exit 1
+      fi
+      under_build() { findmnt -rn -o TARGET | awk -v p="$build/" 'index($0, p) == 1' | sort -r; }
+      mounts=$(under_build)
+      if [ -n "$mounts" ]; then
+        echo "job-started hook: unmounting leftovers under $build:"
+        echo "$mounts"
+        echo "$mounts" | while read -r m; do sudo umount -l -- "$m" || true; done
+      fi
+      if [ -n "$(under_build)" ]; then
+        echo "job-started hook: mounts remain under $build, not deleting anything:" >&2
+        under_build >&2
+        exit 1
+      fi
+      sudo find "$build" -mindepth 1 -maxdepth 1 -user root -print0 |
+        while IFS= read -r -d '' e; do
+          echo "job-started hook: removing leftover $e"
+          sudo rm -rf --one-file-system -- "$e"
+        done
+
 runcmd:
+  # Before the runner registers, so no job can start on a runner
+  # without the pinned toolchain. A failure shows in
+  # `cloud-init status --long`, and build-iso.yml's check fails too.
+  - /usr/local/sbin/shopno-install-live-build
   # Belt and braces: the users module only sets groups at creation,
   # so re-runs on a reused overlay would never add kvm back.
   - usermod -aG kvm builder
@@ -66,15 +178,17 @@ runcmd:
   # unattended-upgrades enabled with distro defaults; schedule
   # tuning deferred past first boot (T3 observes, T6 may tune).
   - systemctl enable --now unattended-upgrades
-  # Runner agent, pinned tarball, owned by the service user.
-  - install -d -o builder -g builder /home/builder/actions-runner
-  - su builder -c 'curl -sL --max-time 300 -o /tmp/actions-runner.tar.gz https://github.com/actions/runner/releases/download/v2.337.0/actions-runner-linux-x64-2.337.0.tar.gz'
-  - su builder -c 'tar xzf /tmp/actions-runner.tar.gz -C /home/builder/actions-runner'
+  # Runner agent: latest release, sha256-checked, owned by the
+  # service user (write_files above).
+  - /usr/local/sbin/shopno-install-runner
   - /home/builder/actions-runner/bin/installdependencies.sh
   - chown -R builder:builder /home/builder/actions-runner
   # --replace: T5 destroys/re-applies under the same name, so
   # re-registration must not fail on the stale entry.
-  - su builder -c '/home/builder/actions-runner/config.sh --url https://github.com/fa-saikat/shopno-os --token ${github_token} --name shopno-iso-builder --labels self-hosted,linux,iso-builder,kvm --unattended --replace'
+  - su builder -c '/home/builder/actions-runner/config.sh --url https://github.com/fa-saikat/shopno-os --token ${github_token} --name ${runner_name} --labels ${runner_labels} --unattended --replace'
+  # The runner reads .env when its service starts, so this goes in
+  # before svc.sh. config.sh has just written .env; append to it.
+  - su builder -c 'echo ACTIONS_RUNNER_HOOK_JOB_STARTED=/usr/local/sbin/shopno-runner-job-started.sh >> /home/builder/actions-runner/.env'
   # svc.sh resolves the install relative to CWD, so cd first —
   # absolute-path invocation dies with "Must run from runner root".
   - cd /home/builder/actions-runner && ./svc.sh install builder
@@ -82,6 +196,6 @@ runcmd:
   # Restart every boot: the service keeps the supplementary groups
   # from its first start, so a later group change (kvm above) would
   # otherwise stay invisible to jobs until a manual restart. T4 proved it.
-  - systemctl restart actions.runner.fa-saikat-shopno-os.shopno-iso-builder.service || true
+  - systemctl restart actions.runner.fa-saikat-shopno-os.${runner_name}.service || true
 
-final_message: "Runner online: check Settings -> Runners for shopno-iso-builder."
+final_message: "Runner online: check Settings -> Runners for ${runner_name}."

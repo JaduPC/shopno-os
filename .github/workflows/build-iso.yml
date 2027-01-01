@@ -121,33 +121,42 @@ jobs:
       # for the package gate), p7zip-full (7z fallback for >4GB squashfs
       # images xorriso 1.5.x cannot parse - load-bearing for gaming-xfce).
       # gpg, rsync and cpio come from the runner image (cloud-init.yaml).
+      # live-build is not installed here: the runner provides it, pinned
+      # and held (next step).
       - name: Install build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y debootstrap xorriso squashfs-tools jq qemu-system-x86 ovmf p7zip-full
-          # Pinned live-build + keyring (ADR-004). Written for Ubuntu
-          # runners, which have no usable live-build; on the Debian runner
-          # cloud-init installs the same versions today, so this reinstalls
-          # them. It stays until the pin moves into cloud-init with
-          # apt-mark hold: without it, the runner's unattended-upgrades
-          # would change CI's toolchain silently (#162).
-          if dpkg -S /usr/bin/lb >/dev/null 2>&1; then
-            echo "NOTE: /usr/bin/lb already owned by: $(dpkg -S /usr/bin/lb)"
+
+      # ADR-011: the runner's cloud-init installs the pinned live-build
+      # and holds it; this step only checks, against the same file
+      # (infra/terraform/toolchain.json). A mismatch fails here, before
+      # an hour of building, instead of building with a toolchain nobody
+      # chose. The keyring is checked, not pinned: archive keys must keep
+      # updating. On a GitHub-hosted runner (runs-on reverted) this step
+      # fails by design; see ADR-011 for what to restore.
+      - name: Check pinned toolchain
+        run: |
+          want_lb="$(jq -r '.live_build.version' infra/terraform/toolchain.json)"
+          min_kr="$(jq -r '.debian_archive_keyring.min_version' infra/terraform/toolchain.json)"
+          have_lb="$(dpkg-query -W -f='${Version}' live-build 2>/dev/null || echo none)"
+          have_kr="$(dpkg-query -W -f='${Version}' debian-archive-keyring 2>/dev/null || echo none)"
+          echo "live-build:             ${have_lb} (want ${want_lb}, held)"
+          echo "debian-archive-keyring: ${have_kr} (want >= ${min_kr})"
+          fail=0
+          if [[ "${have_lb}" != "${want_lb}" ]]; then
+            echo "::error::live-build is ${have_lb}, toolchain.json pins ${want_lb}. Re-provision the runner (infra/terraform/README.md, 'Move the pin')."
+            fail=1
           fi
-          LB_DEB=/tmp/live-build.deb
-          curl -sL --max-time 120 -o "${LB_DEB}" \
-            http://deb.debian.org/debian/pool/main/l/live-build/live-build_20250505+deb13u1_all.deb
-          echo "58e09779881cbcc631c49ceb703413e0247a87db01823e597b2a1c40a2afd8f4  ${LB_DEB}" | sha256sum -c -
-          sudo dpkg -i "${LB_DEB}"
-          dpkg-query -W live-build
-          # debootstrap aborts without /usr/share/keyrings/
-          # debian-archive-keyring.gpg, and noble's keyring (2023.4) predates
-          # the trixie archive keys. Same pinned-.deb treatment as live-build.
-          KEYRING_DEB=/tmp/debian-archive-keyring.deb
-          curl -sL --max-time 120 -o "${KEYRING_DEB}" \
-            http://deb.debian.org/debian/pool/main/d/debian-archive-keyring/debian-archive-keyring_2025.1_all.deb
-          echo "9ea7778e443144ca490668737a8ab22dd3e748bb99e805e22ec055abeb3c7fac  ${KEYRING_DEB}" | sha256sum -c -
-          sudo dpkg -i "${KEYRING_DEB}"
+          if ! apt-mark showhold | grep -qx live-build; then
+            echo "::error::live-build is not on hold, so unattended-upgrades can change it. Run: sudo apt-mark hold live-build"
+            fail=1
+          fi
+          if [[ "${have_kr}" == none ]] || ! dpkg --compare-versions "${have_kr}" ge "${min_kr}"; then
+            echo "::error::debian-archive-keyring is ${have_kr}, need >= ${min_kr}."
+            fail=1
+          fi
+          exit "${fail}"
 
       # --skip-sign: no GPG key on CI runners (signing stays a release-
       # machine step via scripts/release/sign-iso.sh). Lint runs inside
@@ -173,15 +182,17 @@ jobs:
 
       # Graduated to a blocking gate per #42: green on self-hosted KVM
       # across profiles and runs. Budgets are evidence-based (early-exit
-      # telemetry: core ~30s, desktop ~80s on KVM) with generous multiples
-      # (~10x core, ~4x desktop) - boring, forgettable, flake-resistant.
+      # telemetry: core ~30s, desktop 80-190s on KVM) with generous
+      # multiples - boring, forgettable, flake-resistant. Raised 300 -> 600
+      # (#181): a desktop boot on iso-builder-prod ran past 300s while the
+      # same ISO boots in 60s on bare metal; nested KVM on an HDD host varies.
       # The step still consumes its full budget on verdict-less runs only;
       # polling exits on detection, so typical cost is minutes.
       - name: Smoke test - boot gate
         id: boot
         env:
           ISO: ${{ steps.iso.outputs.iso }}
-        run: ./tests/smoke/test-iso-boots.sh "${ISO}" --timeout 300
+        run: ./tests/smoke/test-iso-boots.sh "${ISO}" --timeout 600
 
       # architecture.md §13: retained 7 days. ISO + manifest + build log -
       # enough to re-run either smoke test locally without rebuilding.
@@ -217,4 +228,7 @@ jobs:
             echo "::error::Refusing to clean: invalid profile name '${PROFILE}'"
             exit 1
           fi
-          sudo rm -rf "build/${PROFILE}" build/output build/logs
+          # --one-file-system: a failed build can leave chroot mounts
+          # (/proc, /sys, /dev) in place; rm then skips them and fails
+          # visibly instead of deleting the runner's own /dev or /proc.
+          sudo rm -rf --one-file-system "build/${PROFILE}" build/output build/logs

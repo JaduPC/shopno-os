@@ -1,6 +1,6 @@
 # ADR-004: Pinned Debian Toolchain .debs on Hosted Ubuntu Runners
 
-**Status:** Accepted
+**Status:** Superseded by ADR-011 (2026-12-30): the self-hosted runner now provides the pinned toolchain and CI only checks it
 **Date:** 2026-09-22
 
 ## Context

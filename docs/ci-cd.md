@@ -52,13 +52,14 @@ No build, no root, no live-build toolchain — finishes in roughly 35 seconds. `
 
 ### 2.2 `build-iso.yml`
 
-Builds one ISO on the self-hosted runner (`shopno-iso-builder`: 8 vCPU / 16 GB, nested KVM via host-passthrough) and runs both smoke tests against it:
+Builds one ISO on the self-hosted runner (`shopno-iso-builder`: 4 vCPU / 8 GiB today, sized per host by `infra/terraform/create-runner.sh`; nested KVM via host-passthrough) and runs both smoke tests against it:
 
 ```
 Checkout
   → Free disk space (GitHub-hosted runners only; skipped on shopno-iso-builder)
   → Clean apt cache and report disk
-  → Install build dependencies (+ pinned Debian trixie live-build/keyring — see §5)
+  → Install build dependencies
+  → Check pinned toolchain (the runner provides live-build, pinned and held; see §5)
   → build.sh <profile> --skip-sign
   → Locate built ISO
   → Package-presence smoke test        (blocking)
@@ -148,13 +149,13 @@ Every item below was a real green-to-red-to-green cycle on an actual CI run, not
 
 | Problem | Root cause | Fix |
 |---|---|---|
-| `lb config` died immediately | Ubuntu Noble ships no `live-build` package at all, and its own resolvable `lb` (if any) rejects flags this project requires (`--uefi-secure-boot`, `--image-name`, `--debootstrap-options`) | Pinned, checksummed Debian trixie `live-build_20250505+deb13u1_all.deb` (arch:all, needs only `cpio` + `debootstrap`), installed via `dpkg -i` before the build step |
-| `debootstrap` aborted immediately | Noble's `debian-archive-keyring` (2023.4) predates the trixie archive signing keys | Same pinned-`.deb` treatment: `debian-archive-keyring_2025.1_all.deb`, checksum-verified |
+| `lb config` died immediately | Ubuntu Noble ships no `live-build` package at all, and its own resolvable `lb` (if any) rejects flags this project requires (`--uefi-secure-boot`, `--image-name`, `--debootstrap-options`) | Pinned, checksummed Debian trixie `live-build_20250505+deb13u1_all.deb` (arch:all, needs only `cpio` + `debootstrap`), installed via `dpkg -i` before the build step (ADR-004). Since ADR-011 the self-hosted runner installs it at provisioning, held, and CI only checks it |
+| `debootstrap` aborted immediately | Noble's `debian-archive-keyring` (2023.4) predates the trixie archive signing keys | Same pinned-`.deb` treatment: `debian-archive-keyring_2025.1_all.deb`, checksum-verified. Since ADR-011: trixie's own keyring, checked for a minimum version, never held |
 | Desktop build died in `binary_syslinux` | A vendored `isolinux.bin` blob in the repo fought live-build's own symlink mechanism — on a host with `syslinux` installed it silently overwrote a dpkg-owned file (proven byte-identical after the fact); on a host without it (every hosted runner) `cp` refused the dangling symlink outright | Vendored blob removed (issue #40); live-build supplies its own `isolinux.bin` via the `syslinux` package |
 | `xorriso` failed to extract gaming/desktop images in the package-presence gate | `xorriso` 1.5.x cannot parse ISO trees containing files over 4GB (multi-extent SUSP `CE` entries) — hit on real gaming and desktop squashfs images | `7z` fallback extraction path added to `tests/smoke/test-packages-present.sh` |
 | The 7z fallback then failed on retry | `xorriso`'s partial death on the size limit leaves a **read-only** partial extraction tree behind; `7z` cannot overwrite into it | Wipe the partial tree before invoking the `7z` fallback |
 
-Both pinned `.deb`s are installed with an explicit `sha256sum -c` check — a version bump upstream fails the workflow loudly (wrong checksum) rather than silently installing something un-pinned. Re-pin deliberately when trixie's `live-build` or `debian-archive-keyring` package next moves.
+Since ADR-011 the pin lives in `infra/terraform/toolchain.json`. The runner's cloud-init installs that exact live-build from snapshot.debian.org (sha256-checked, so it stays fetchable after point releases) and holds it, so `unattended-upgrades` can't move it. The workflow's "Check pinned toolchain" step reads the same file and fails before the build when live-build isn't the pinned version, isn't held, or the keyring is older than its minimum. The keyring isn't held: archive keys must keep updating. To move the pin, see `infra/terraform/README.md`, "Move the pin".
 
 ---
 
@@ -199,7 +200,7 @@ This followed the project's own non-blocking-first pattern already established f
 - **Boot-gate promotion** — landed and closed (#42): blocking on both legs since the KVM-backed evidence run; timeouts retained as budgets.
 - **Container sign + attest + verify (slice 4)** — landed: keyless `cosign` sign + SLSA provenance/SBOM attestations on digests, with in-pipeline verification. First full push-half proof awaits artifact-quota recovery (issue #64).
 - **Matrix build**: landed (`core` + `desktop` on PRs, `gaming` dispatch-only).
-- **Self-hosted runner — landed (T5).** ISO builds run on `shopno-iso-builder` (`runs-on: [self-hosted, linux, iso-builder]`); the runner is Terraform-managed per `infra/terraform/README.md` (destroy/apply rebirth proven). Fork rule (D7, enforced on all three workflows): `pull_request` from forks skips every job — untrusted code runs on neither our runners nor our minutes; forks build on their own. **Container stays hosted (T6 decision, reversible):** no measured need (463 MB tarball, no KVM/disk pain) and the ISO cutover soaks first; the fork gate it was waiting for has since landed, so the move is unblocked whenever wanted. Noted in-file in `container-build.yml`.
+- **Self-hosted runner — landed (T5).** ISO builds run on `shopno-iso-builder` (`runs-on: [self-hosted, linux, iso-builder]`); the runner is Terraform-managed per `infra/terraform/README.md` (destroy/apply rebirth proven). Fork rule (D7, enforced on all three workflows): `pull_request` from forks skips every job — untrusted code runs on neither our runners nor our minutes; forks build on their own. **Container stays hosted (T6 decision, reversible):** no measured need (463 MB tarball, no KVM/disk pain) and the ISO cutover soaks first; the fork gate it was waiting for has since landed, so the move is unblocked whenever wanted. Noted in-file in `container-build.yml`. Runner VMs are created by `infra/terraform/create-runner.sh`: it sizes CPU, memory, disk and storage pool from the host, and gives each VM its own terraform workspace, so a canary (label `iso-builder-canary`) can be proven next to the production runner before cutover (#181). Besides the workflow's end-of-job cleanup, the runner has a job-started hook that removes root-owned `build/` leftovers from a job that died before its cleanup ran, so one interrupted build can't break every later checkout.
 - **No `release.yml`, by decision** (ADR-006): tag-triggered build-sign-publish declined — releases stay local/manual.
 - **BIOS serial console gap** (issue #30) — see [§8](#8-known-limits-measured-not-feared).
 - **`lint-packages.yml` has no `workflow_dispatch`** — no way to force a standalone lint run today outside a push or PR.
@@ -211,7 +212,7 @@ This followed the project's own non-blocking-first pattern already established f
 - `docs/architecture.md` §13 — original CI/CD design intent (some entries here supersede it; where they conflict, this document reflects what's actually deployed)
 - `docs/release-process.md` — the manual release checklist this workflow does not yet automate
 - `docs/package-ownership.md`, `docs/branding-guide.md` — what `lint-packages.yml` actually enforces
-- `docs/decisions/001-profile-composition-model.md`, `docs/decisions/002-boot-gate-target-scope.md`, `docs/decisions/008-container-supply-chain.md` — ADRs referenced above
+- `docs/decisions/001-profile-composition-model.md`, `docs/decisions/002-boot-gate-target-scope.md`, `docs/decisions/008-container-supply-chain.md`, `docs/decisions/011-runner-provisions-toolchain.md` — ADRs referenced above
 - `docs/devops-integration-plan.md` (local-only, gitignored), `distro-devops-architecture.md` — the broader roadmap these workflows are the first phase of
 
 ---
