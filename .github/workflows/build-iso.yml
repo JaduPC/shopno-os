@@ -182,15 +182,17 @@ jobs:
 
       # Graduated to a blocking gate per #42: green on self-hosted KVM
       # across profiles and runs. Budgets are evidence-based (early-exit
-      # telemetry: core ~30s, desktop ~80s on KVM) with generous multiples
-      # (~10x core, ~4x desktop) - boring, forgettable, flake-resistant.
+      # telemetry: core ~30s, desktop 80-190s on KVM) with generous
+      # multiples - boring, forgettable, flake-resistant. Raised 300 -> 600
+      # (#181): a desktop boot on iso-builder-prod ran past 300s while the
+      # same ISO boots in 60s on bare metal; nested KVM on an HDD host varies.
       # The step still consumes its full budget on verdict-less runs only;
       # polling exits on detection, so typical cost is minutes.
       - name: Smoke test - boot gate
         id: boot
         env:
           ISO: ${{ steps.iso.outputs.iso }}
-        run: ./tests/smoke/test-iso-boots.sh "${ISO}" --timeout 300
+        run: ./tests/smoke/test-iso-boots.sh "${ISO}" --timeout 600
 
       # architecture.md §13: retained 7 days. ISO + manifest + build log -
       # enough to re-run either smoke test locally without rebuilding.
