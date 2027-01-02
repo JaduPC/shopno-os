@@ -52,6 +52,10 @@ jobs:
       - name: Hardcoded distro names / URLs
         run: bash tests/lint/check-no-hardcoded-names.sh
 
+      # The project's old name must not come back (#141).
+      - name: No retired project names
+        run: bash tests/lint/check-no-retired-names.sh
+
       - name: Brand variable usage completeness
         run: bash tests/lint/check-brand-vars-used.sh
 

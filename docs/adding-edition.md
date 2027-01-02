@@ -10,7 +10,7 @@ An edition defines what the OS *does* - its capability layer. Editions add packa
 
 | Layer | Controls | Example Packages |
 |-------|----------|-----------------|
-| `base/` | OS fundamentals - shared by everything | systemd, firmware, kernel, ufw |
+| `base/` | OS fundamentals - shared by everything | systemd, firmware, kernel, apparmor |
 | `editions/<n>/` | Capability: what the OS does | xorg, pipewire, NetworkManager, docker |
 | `flavors/<n>/` | Experience: what the OS looks/feels like | gnome-shell, kde-plasma, xfce4 |
 
@@ -175,7 +175,7 @@ Before finalizing your package lists, verify each package belongs in this editio
 | Package Type | Correct Layer | Never In |
 |---|---|---|
 | Kernel, firmware, systemd | `base/package-lists/` | This edition - ever |
-| AppArmor, ufw, auditd | `base/package-lists/` | This edition |
+| AppArmor, auditd | `base/package-lists/` | This edition |
 | Xorg, PipeWire, NetworkManager | `editions/desktop/` | Here (unless your edition explicitly extends desktop) |
 | DE shells (GNOME, KDE, XFCE) | `flavors/<n>/` | Here - ever |
 | GPU drivers (NVIDIA, AMD) | `hardware/<vendor>/` | Here - ever |

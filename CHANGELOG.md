@@ -18,6 +18,13 @@
 - CI `build-iso.yml`: the end-of-job cleanup uses `rm --one-file-system`, so chroot mounts left by a failed build can't lead it into the runner's own `/dev` or `/proc` (#181)
 - Self-hosted runner: cloud-init installs the latest actions/runner release, sha256-checked, instead of a pinned v2.337.0. GitHub had stopped sending jobs to a freshly built runner on the old version (#181)
 
+### 🔒 Security
+
+- No edition ships `openssh-server` or `openssh-client` any more. Every live ISO had SSH enabled with password login, so anyone on the same network could log in with live-config's default password and get root through sudo. Install `openssh-server` after install to get SSH; the package test now fails if an ISO contains it (#141)
+- core: `ufw` and `fail2ban` are installed (they were configured but never in the package lists, so the hardening hook skipped them silently). UFW is active from first boot, dropping incoming connections. `nftables` is listed for fail2ban's ban action. Both are checked by the package test and excluded from the container image (#141)
+- core: the hardening hook fails the build if a service it must enable is missing, instead of skipping it. It no longer enables `chrony`, which isn't shipped; `systemd-timesyncd` keeps time (#141)
+- core: the sysctl drop-in is named from the brand variables (`90-shopno-core.conf`) instead of the old project name. A new lint, `check-no-retired-names.sh`, fails on the old name anywhere in the tree (#141)
+
 ### 📖 Documentation
 
 - `CONTRIBUTING.md` written; README updated for 2.4 (#164)

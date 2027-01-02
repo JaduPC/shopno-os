@@ -21,13 +21,18 @@
         "live-boot",
         "live-config-systemd",
         "grub-efi-amd64",
-        "openssh-server",
+        "fail2ban",
+        "ufw",
         "apparmor",
         "cryptsetup",
         "curl",
         "git",
         "intel-microcode",
         "amd64-microcode"
+      ],
+      "forbidden_packages": [
+        "openssh-server",
+        "openssh-client"
       ]
     },
     "shopno-os-desktop-xfce": {
@@ -52,6 +57,9 @@
         "flatpak",
         "intel-microcode",
         "amd64-microcode"
+      ],
+      "forbidden_packages": [
+        "openssh-server"
       ]
     },
     "shopno-os-gaming-xfce": {
@@ -76,6 +84,9 @@
         "live-tools",
         "intel-microcode",
         "amd64-microcode"
+      ],
+      "forbidden_packages": [
+        "openssh-server"
       ]
     }
   }

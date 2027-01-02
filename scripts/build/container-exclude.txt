@@ -82,10 +82,15 @@ plymouth*
 # A container shares the host kernel and runs no init supervision, no
 # block devices, no physical network to scan - so sshd/cron/syslog have
 # nothing to supervise them, LVM/RAID have no disks, and scanners have no
-# hardware. All verified declared in base/core lists (Q3 review); ufw was
-# already absent, so no pattern needed. Exact names, not globs: nothing
-# else may match these.
+# hardware. All verified declared in base/core lists (Q3 review). Exact
+# names, not globs: nothing else may match these. openssh-server is no
+# longer declared anywhere (#141); the pattern stays so it can't return.
+# fail2ban, nftables and ufw (core, #141) need host netfilter and a
+# supervisor: a container's firewall is the host's job.
 openssh-server
+fail2ban
+nftables
+ufw
 openvpn
 openvpn-systemd-resolved
 nmap

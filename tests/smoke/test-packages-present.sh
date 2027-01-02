@@ -12,6 +12,8 @@
 #        (unsquashfs single-file extract) and parse installed Package: names.
 #     4. Compare against tests/fixtures/expected-package-counts.json:
 #        - every critical_packages[] entry for the profile must be present
+#        - no forbidden_packages[] entry may be installed (optional list;
+#          e.g. openssh-server, which no edition ships: #141)
 #        - installed count must be >= total_min (floor, not exact- tolerant
 #          of upstream Debian dependency churn)
 #
@@ -297,13 +299,14 @@ fi
 
 TOTAL_MIN="$(jq -r ".profiles[\"${PROFILE}\"].total_min" "${OPT_FIXTURE}")"
 mapfile -t CRITICAL < <(jq -r ".profiles[\"${PROFILE}\"].critical_packages[]?" "${OPT_FIXTURE}")
+mapfile -t FORBIDDEN < <(jq -r ".profiles[\"${PROFILE}\"].forbidden_packages[]?" "${OPT_FIXTURE}")
 
 [[ "${TOTAL_MIN}" =~ ^[0-9]+$ ]] \
     || { log_error "Fixture total_min for '${PROFILE}' is not a number: ${TOTAL_MIN}"; exit 1; }
 [[ "${#CRITICAL[@]}" -gt 0 ]] \
     || { log_error "Fixture critical_packages for '${PROFILE}' is empty — refusing to pass vacuously"; exit 1; }
 
-log_info "Expectations: total_min=${TOTAL_MIN}, critical=${#CRITICAL[@]} packages"
+log_info "Expectations: total_min=${TOTAL_MIN}, critical=${#CRITICAL[@]} packages, forbidden=${#FORBIDDEN[@]} packages"
 
 # ---------------------------------------------------------------------------
 # Step 5: evaluate
@@ -335,10 +338,28 @@ else
     log_info "Critical-package check passed: all ${#CRITICAL[@]} present"
 fi
 
+PRESENT_FORBIDDEN=()
+for pkg in "${FORBIDDEN[@]}"; do
+    [[ -z "${pkg}" ]] && continue
+    if grep -qxF "${pkg}" "${INSTALLED_LIST}"; then
+        PRESENT_FORBIDDEN+=("${pkg}")
+    fi
+done
+
+if [[ "${#PRESENT_FORBIDDEN[@]}" -gt 0 ]]; then
+    log_error "FAIL: ${#PRESENT_FORBIDDEN[@]} forbidden package(s) installed (profile: ${PROFILE}):"
+    for pkg in "${PRESENT_FORBIDDEN[@]}"; do
+        log_error "  - ${pkg}"
+    done
+    FAILED=1
+elif [[ "${#FORBIDDEN[@]}" -gt 0 ]]; then
+    log_info "Forbidden-package check passed: none of ${#FORBIDDEN[@]} installed"
+fi
+
 if [[ "${FAILED}" -eq 1 ]]; then
     log_error "Package presence test FAILED: $(basename "${ISO_PATH}") [${PROFILE}]"
     exit 1
 fi
 
-log_success "Package presence test PASSED: $(basename "${ISO_PATH}") [${PROFILE}] (${INSTALLED_COUNT} installed, ${#CRITICAL[@]} critical OK)"
+log_success "Package presence test PASSED: $(basename "${ISO_PATH}") [${PROFILE}] (${INSTALLED_COUNT} installed, ${#CRITICAL[@]} critical OK, ${#FORBIDDEN[@]} forbidden absent)"
 exit 0

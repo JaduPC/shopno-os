@@ -66,7 +66,7 @@ EFFECTIVE_USERNAME="${LB_USERNAME:-${DISTRO_ID:-shopno}}"
 
 # ISO Volume label: auto-generate if not overridden in profile.env.
 if [[ -z "${LB_ISO_VOLUME:-}" ]]; then
-    # Format: "Abrar Linux 1.0 Desktop GNOME"
+    # Format: "ShopnoOS 2.4 Desktop XFCE"
     # Capitalize edition and flavor for display.
     _edition_cap="$(echo "${DISTRO_EDITION}" | awk '{print toupper(substr($0,1,1)) tolower(substr($0,2))}')"
     if [[ "${DISTRO_FLAVOR}" == "none" ]]; then
